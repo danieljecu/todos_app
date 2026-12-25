@@ -1,231 +1,187 @@
-import { css } from "@emotion/css";
-
-import "@reach/dialog/styles.css";
 import React from "react";
-import { Dialog } from "@reach/dialog";
-import { Logo } from "../../components/logo";
-import { Spinner, FormGroup } from "../../components/lib";
-import { TextField } from "@mui/material";
-import { display } from "@mui/system";
-import { useTheme } from "@mui/material/styles";
-import Button from "@mui/material/Button";
-import IconButton from "@mui/material/IconButton";
-import CloseIcon from "@mui/icons-material/Close";
-import { AxiosResponse } from "axios";
-import { IUserSession } from "interfaces/users";
-import { toast } from "react-toastify";
+import {
+  Alert,
+  Box,
+  Button,
+  IconButton,
+  Paper,
+  Stack,
+  Tab,
+  Tabs,
+  TextField,
+  Typography,
+} from "@mui/material";
+import Brightness4Icon from "@mui/icons-material/Brightness4";
+import Brightness7Icon from "@mui/icons-material/Brightness7";
+import { useCurrentUser } from "contexts/auth";
+import { useColorMode } from "providers/app-provider";
+import { getApiErrorMessage } from "utils/api-client";
 
-interface UserCredentialsFormDataType {
-  email: string;
-  password: string;
-}
-interface LoginFormProps {
-  onSubmit: (formData: {
-    firstName?: string;
-    lastName?: string;
-    email: string;
-    password: string;
-  }) => void;
-  buttonText: string;
-}
-const LoginForm = ({ onSubmit, buttonText }: LoginFormProps) => {
-  const [isLoading, setIsLoading] = React.useState(false);
-  const [open, setOpen] = React.useState(false);
+type Mode = "login" | "register";
 
-  function handleSubmit(event: any): void {
-    setIsLoading(true);
-    event.preventDefault();
-    const [email, password] = event.target.elements;
-    onSubmit({
-      email: email.value,
-      password: password.value,
-    });
-    setIsLoading(false);
-  }
-  return (
-    <form onSubmit={handleSubmit}>
-      <FormGroup>
-        <TextField
-          variant="outlined"
-          margin="normal"
-          fullWidth
-          label={"Email"}
-          id="email"
-          type="text"
-        />
-
-        <TextField
-          variant="outlined"
-          margin="normal"
-          fullWidth
-          label={"Password"}
-          id="password"
-          type="password"
-        />
-      </FormGroup>
-      <Button variant="contained" type="submit" sx={{ mt: 2 }}>
-        {buttonText}
-      </Button>
-
-      {isLoading ? <Spinner style={{ marginLeft: 5 }} /> : null}
-    </form>
-  );
-};
-
-interface LoginPropsInterface {
-  login: (
-    formData: UserCredentialsFormDataType
-  ) => Promise<AxiosResponse<IUserSession>>;
-  register: (
-    formData: UserCredentialsFormDataType
-  ) => Promise<AxiosResponse<IUserSession>>;
-}
-
-export const Login = ({ login, register }: LoginPropsInterface) => {
-  const theme = useTheme();
-  const [openModal, setOpenModal] = React.useState("none");
+export const Login = () => {
+  const { login, register } = useCurrentUser();
+  const { mode: colorMode, toggleColorMode } = useColorMode();
+  const [mode, setMode] = React.useState<Mode>("login");
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [confirmPassword, setConfirmPassword] = React.useState("");
   const [error, setError] = React.useState("");
+  const [fieldErrors, setFieldErrors] = React.useState<{
+    email?: string;
+    password?: string;
+    confirmPassword?: string;
+  }>({});
+  const [submitting, setSubmitting] = React.useState(false);
 
-  // @reach/dialog ships a fixed white background — inline style wins the
-  // cascade, so theme the dialog surface here for dark mode support.
-  const dialogStyle: React.CSSProperties = {
-    position: "relative",
-    borderRadius: "4px",
-    background: theme.palette.background.paper,
-    color: theme.palette.text.primary,
+  const validate = () => {
+    const nextErrors: typeof fieldErrors = {};
+    if (!email.trim()) nextErrors.email = "Email is required";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      nextErrors.email = "Enter a valid email address";
+    }
+    const trimmedPassword = password.trim();
+    if (!trimmedPassword) nextErrors.password = "Password is required";
+    else if (mode === "register" && trimmedPassword.length < 8) {
+      nextErrors.password = "Password must be at least 8 characters";
+    } else if (mode === "login" && trimmedPassword.length < 3) {
+      nextErrors.password = "Password must be at least 3 characters";
+    }
+    if (mode === "register" && confirmPassword.trim() !== trimmedPassword) {
+      nextErrors.confirmPassword = "Passwords do not match";
+    }
+    setFieldErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
   };
 
-  const handleLogin = (formData: UserCredentialsFormDataType) => {
-    console.log("login", formData);
-    const loginToastId = toast.loading("Please wait...", {
-      closeButton: true,
-    });
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError("");
+    if (!validate()) return;
 
-    login(formData)
-      .then((response) => {
-        toast.update(loginToastId, {
-          render: `Hello ${response.data.user.email}`,
-          type: "success",
-          isLoading: false,
-          closeButton: true,
-          autoClose: 3000,
-          icon: "🟢",
-        });
-      })
-      .catch((err) => {
-        toast.update(loginToastId, {
-          render: "Something went wrong",
-          type: "error",
-          isLoading: false,
-          autoClose: 3000,
-        });
-        if (err.response.status === 401) {
-          toast.warn(JSON.stringify(err.response.data));
-        }
-      });
-  };
-
-  const handleRegister = (formData: UserCredentialsFormDataType) => {
-    const registerToastId = toast.loading("Please wait...", {
-      closeButton: true,
-    });
-
-    register(formData)
-      .then((response) => {
-        toast.update(registerToastId, {
-          render: `Hello ${response.data.user.email}`,
-          type: "success",
-          autoClose: 3000,
-          isLoading: false,
-          closeButton: true,
-          icon: "🟢",
-        });
-        return login(formData);
-      })
-      .catch((err) => {
-        if (err.response.status === 409) {
-          toast.update(registerToastId, {
-            render: err.response.data.error,
-            type: "error",
-            autoClose: 3000,
-            isLoading: false,
-            closeButton: true,
-            icon: "🔴",
-          });
-        }
-      });
+    setSubmitting(true);
+    try {
+      if (mode === "login") {
+        await login({ email: email.trim(), password: password.trim() });
+      } else {
+        await register({ email: email.trim(), password: password.trim() });
+      }
+    } catch (err) {
+      setError(
+        getApiErrorMessage(
+          err,
+          mode === "login" ? "Unable to sign in" : "Unable to create account"
+        )
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "center",
-        alignItems: "center",
-        flexDirection: "column",
-        gap: "0.75rem",
+    <Box
+      sx={{
+        minHeight: "100vh",
+        display: "grid",
+        placeItems: "center",
+        px: 2,
+        py: 4,
       }}
     >
-      <Logo width="80" height="80" />
-      <h1>Todos app</h1>
-      <div style={{ display: "flex", flexDirection: "row", gap: "12px" }}>
-        <Button
-          variant="contained"
-          onClick={() => {
-            setOpenModal("login");
-          }}
-        >
-          Login
-        </Button>
-        <Button
-          variant="outlined"
-          onClick={() => {
-            setOpenModal("register");
-          }}
-        >
-          Register
-        </Button>
-      </div>
-      {openModal === "login" && (
-        <Dialog
-          style={dialogStyle}
-          aria-label="login form"
-          isOpen={openModal === "login"}
-          onDismiss={() => setOpenModal("none")}
-        >
-          <IconButton
-            aria-label="close"
-            onClick={() => {
-              setOpenModal("none");
-            }}
-            sx={{ position: "absolute", top: 8, right: 8, color: "text.secondary" }}
-          >
-            <CloseIcon />
+      <Paper
+        elevation={0}
+        sx={{
+          width: "100%",
+          maxWidth: 440,
+          p: { xs: 3, sm: 4 },
+          border: "1px solid",
+          borderColor: "divider",
+        }}
+      >
+        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+          <Typography variant="h3" component="h1">
+            Todos
+          </Typography>
+          <IconButton aria-label="toggle dark mode" onClick={toggleColorMode}>
+            {colorMode === "dark" ? <Brightness7Icon /> : <Brightness4Icon />}
           </IconButton>
-          <LoginForm onSubmit={handleLogin} buttonText="Login" />
-        </Dialog>
-      )}
-      {openModal === "register" && (
-        <Dialog
-          style={dialogStyle}
-          aria-label="register form"
-          isOpen={openModal === "register"}
-          onDismiss={() => setOpenModal("none")}
+        </Stack>
+        <Typography color="text.secondary" sx={{ mb: 3 }}>
+          Plan projects, keep lists tidy, and finish the work that matters.
+        </Typography>
+
+        <Tabs
+          value={mode}
+          onChange={(_event, value: Mode) => {
+            setMode(value);
+            setError("");
+            setFieldErrors({});
+          }}
+          aria-label="Authentication mode"
+          sx={{ mb: 2 }}
         >
-          <div>
-            <IconButton
-              aria-label="close"
-              onClick={() => {
-                setOpenModal("none");
-              }}
-              sx={{ position: "absolute", top: 8, right: 8, color: "text.secondary" }}
-            >
-              <CloseIcon />
-            </IconButton>
-            <LoginForm onSubmit={handleRegister} buttonText="register" />
-          </div>
-        </Dialog>
-      )}
-    </div>
+          <Tab value="login" label="Sign in" />
+          <Tab value="register" label="Create account" />
+        </Tabs>
+
+        {error ? (
+          <Alert severity="error" sx={{ mb: 2 }} role="alert">
+            {error}
+          </Alert>
+        ) : null}
+
+        <Box component="form" onSubmit={handleSubmit} noValidate>
+          <Stack spacing={2}>
+            <TextField
+              label="Email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              error={Boolean(fieldErrors.email)}
+              helperText={fieldErrors.email}
+              fullWidth
+              required
+            />
+            <TextField
+              label="Password"
+              type="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              error={Boolean(fieldErrors.password)}
+              helperText={
+                fieldErrors.password ||
+                (mode === "register" ? "Use at least 8 characters" : " ")
+              }
+              fullWidth
+              required
+            />
+            {mode === "register" ? (
+              <TextField
+                label="Confirm password"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                error={Boolean(fieldErrors.confirmPassword)}
+                helperText={fieldErrors.confirmPassword}
+                fullWidth
+                required
+              />
+            ) : null}
+            <Button type="submit" variant="contained" disabled={submitting} fullWidth>
+              {submitting
+                ? mode === "login"
+                  ? "Signing in…"
+                  : "Creating account…"
+                : mode === "login"
+                ? "Sign in"
+                : "Create account"}
+            </Button>
+          </Stack>
+        </Box>
+      </Paper>
+    </Box>
   );
 };

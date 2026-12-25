@@ -2,13 +2,13 @@
  * @jest-environment jsdom
  */
 import React from "react";
-import { render, screen, fireEvent, act, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 import { AppProvider, useColorMode } from "providers/app-provider";
-import { TasksView } from "pages/Home/TasksView";
-import { TasklistsView } from "pages/Home/TasklistsView";
+import { Home } from "pages/Home/Workspace";
+import { Login } from "pages/Login";
 import { ProjectService, TaskService } from "services";
 
 jest.mock("services", () => ({
@@ -23,8 +23,10 @@ jest.mock("services", () => ({
     setAccessToken: jest.fn(),
     setRefreshToken: jest.fn(),
     setUser: jest.fn(),
+    handleLogout: jest.fn(),
   },
   ProjectService: {
+    getProjects: jest.fn(),
     getProject: jest.fn(),
   },
   TaskService: {
@@ -121,6 +123,9 @@ const renderWithProvider = (ui: React.ReactElement, path: string, route: string)
 beforeEach(() => {
   localStorage.clear();
   jest.spyOn(console, "log").mockImplementation(() => {});
+  (ProjectService.getProjects as jest.Mock).mockResolvedValue({
+    data: [{ id: 1, name: "Project" }],
+  });
   (ProjectService.getProject as jest.Mock).mockResolvedValue({
     data: {
       id: 1,
@@ -144,7 +149,13 @@ beforeEach(() => {
     },
   });
   (TaskService.getTasksByTasklistId as jest.Mock).mockResolvedValue({
-    data: [],
+    data: [{
+      id: 11,
+      title: "Existing task",
+      description: "Existing description",
+      task_list_id: 7,
+      task_status_id: 0,
+    }],
   });
 });
 
@@ -161,6 +172,7 @@ describe("color mode preference", () => {
       </AppProvider>
     );
     expect(screen.getByTestId("color-mode")).toHaveTextContent("dark");
+    expect(document.documentElement).toHaveAttribute("data-color-mode", "dark");
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
 
@@ -232,49 +244,62 @@ describe("color mode preference", () => {
     );
     expect(screen.getByTestId("color-mode")).toHaveTextContent("light");
   });
+
+  it("keeps the session preference when storage is unavailable", () => {
+    installMatchMedia(false);
+    jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("Storage unavailable");
+    });
+    jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("Storage unavailable");
+    });
+    render(<AppProvider><ModeProbe /></AppProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "toggle theme" }));
+    expect(screen.getByTestId("color-mode")).toHaveTextContent("dark");
+  });
 });
 
 describe("theme toggle keeps unsaved drafts", () => {
-  it("keeps an unsaved task name in TasksView", async () => {
+  it("keeps new project, list, and task drafts in the workspace", async () => {
     installMatchMedia(false);
-    renderWithProvider(<TasksView />, "/tasklist/7", "/tasklist/:tasklistId");
+    renderWithProvider(<Home />, "/project/1/list/7", "/project/:projectId/list/:listId");
 
-    const input = await screen.findByPlaceholderText("Input task name");
-    fireEvent.change(input, { target: { value: "draft task" } });
-    expect(input).toHaveValue("draft task");
+    const project = screen.getByLabelText("New project");
+    const list = await screen.findByLabelText("New list");
+    const task = await screen.findByLabelText(/Task title/);
+    fireEvent.change(project, { target: { value: "draft project" } });
+    fireEvent.change(list, { target: { value: "draft list" } });
+    fireEvent.change(task, { target: { value: "draft task" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "toggle theme" }));
+    fireEvent.click(screen.getByRole("button", { name: "toggle dark mode" }));
     expect(screen.getByTestId("color-mode")).toHaveTextContent("dark");
-    expect(screen.getByPlaceholderText("Input task name")).toHaveValue(
-      "draft task"
-    );
+    expect(screen.getByLabelText("New project")).toHaveValue("draft project");
+    expect(screen.getByLabelText("New list")).toHaveValue("draft list");
+    expect(screen.getByLabelText(/Task title/)).toHaveValue("draft task");
   });
 
-  it("keeps an unsaved task-list name and an open task edit in TasklistsView", async () => {
-    installMatchMedia(false);
-    renderWithProvider(
-      <TasklistsView />,
-      "/project/1",
-      "/project/:projectId"
-    );
+  it("keeps an open task edit in the workspace", async () => {
+    const media = installMatchMedia(false);
+    renderWithProvider(<Home />, "/project/1/list/7", "/project/:projectId/list/:listId");
 
-    const listName = await screen.findByLabelText("Input tasklist name");
-    fireEvent.change(listName, { target: { value: "draft list" } });
-
-    await screen.findByText("Existing task");
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    const editName = await screen.findByLabelText("Input name");
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Existing task" }));
+    const editName = await screen.findByLabelText("Title");
     fireEvent.change(editName, { target: { value: "edited task" } });
 
-    fireEvent.click(screen.getByRole("button", { name: "toggle theme" }));
-    expect(screen.getByTestId("color-mode")).toHaveTextContent("dark");
-
-    expect(screen.getByLabelText("Input tasklist name")).toHaveValue(
-      "draft list"
-    );
-    expect(screen.getByLabelText("Input name")).toHaveValue("edited task");
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
+    act(() => {
+      media.setDark(true);
     });
+    expect(screen.getByTestId("color-mode")).toHaveTextContent("dark");
+    expect(screen.getByLabelText("Title")).toHaveValue("edited task");
+    expect(screen.getByRole("button", { name: "Save task" })).toBeInTheDocument();
+  });
+
+  it("keeps login input when the login toggle is used", () => {
+    installMatchMedia(false);
+    renderWithProvider(<Login />, "/", "/");
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "draft@example.com" } });
+    fireEvent.click(screen.getByRole("button", { name: "toggle dark mode" }));
+    expect(screen.getByLabelText(/email/i)).toHaveValue("draft@example.com");
+    expect(screen.getByTestId("color-mode")).toHaveTextContent("dark");
   });
 });

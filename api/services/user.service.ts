@@ -1,20 +1,20 @@
 import { prisma } from "../utils/db_client";
 
 async function getUserByEmail(email: string) {
-  //TODO: ?? don't know why i can't use findUnique here
-  return await prisma.users.findFirst({
-    where: {
-      email: email,
-      // email: email ? { equals: String(email) } : undefined,
-    },
+  return prisma.users.findFirst({
+    where: { email },
+  });
+}
+
+async function getUserByUsername(username: string) {
+  return prisma.users.findFirst({
+    where: { username },
   });
 }
 
 async function getUserById(id: number) {
-  return await prisma.users.findUnique({
-    where: {
-      id: id,
-    },
+  return prisma.users.findUnique({
+    where: { id },
   });
 }
 
@@ -22,22 +22,31 @@ async function createNewUser({
   username,
   email,
   hashPassword,
+  first_name,
+  last_name,
 }: {
   username: string;
   email: string;
   hashPassword: string;
+  first_name?: string;
+  last_name?: string;
 }) {
-  return await prisma.users.create({
+  return prisma.users.create({
     data: {
-      username: username,
-      email: email,
+      username,
+      email,
       password: hashPassword,
+      first_name,
+      last_name,
     },
     select: {
       id: true,
       email: true,
+      username: true,
+      first_name: true,
+      last_name: true,
     },
   });
 }
 
-export { getUserById, getUserByEmail, createNewUser };
+export { getUserById, getUserByEmail, getUserByUsername, createNewUser };

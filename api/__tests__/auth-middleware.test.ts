@@ -25,7 +25,7 @@ describe("Auth Middleware Integration", () => {
     it("GET /user should return 401 without token", async () => {
       const response = await request(app).get("/user");
       expect(response.status).toBe(401);
-      expect(response.body).toHaveProperty("err");
+      expect(response.body).toHaveProperty("error");
     });
 
     it("GET /user/:id should return 401 without token", async () => {
@@ -46,7 +46,7 @@ describe("Auth Middleware Integration", () => {
     it("GET /project should return 401 without token", async () => {
       const response = await request(app).get("/project");
       expect(response.status).toBe(401);
-      expect(response.body).toHaveProperty("err");
+      expect(response.body).toHaveProperty("error");
     });
 
     it("POST /project should return 401 without token", async () => {
@@ -83,17 +83,16 @@ describe("Auth Middleware Integration", () => {
       const response = await request(app)
         .post("/login")
         .send({ email: "test@example.com", password: "password" });
-      // Should not return 401 for missing token (may return 401 for invalid credentials)
-      // The key is that it processes the request, not immediately rejects for missing token
-      expect(response.status).not.toBe(401);
+      expect(response.body?.error).not.toBe("Authentication required");
+      expect(response.body?.err).toBeUndefined();
     });
 
     it("POST /register should be accessible without token", async () => {
       const response = await request(app)
         .post("/register")
-        .send({ username: "test", email: "test@example.com", password: "pwd" });
-      // Should process the request (may fail validation, but not auth)
-      expect(response.status).not.toBe(401);
+        .send({ username: "test", email: "test@example.com", password: "password123" });
+      expect(response.body?.error).not.toBe("Authentication required");
+      expect(response.body?.err).toBeUndefined();
     });
   });
 });

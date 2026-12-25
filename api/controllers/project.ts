@@ -1,74 +1,100 @@
 import { Request, Response } from "express";
-import { prisma } from "./../utils/db_client";
 import { ProjectService } from "./../services/";
 
+function requireUserId(req: Request, res: Response): number | null {
+  const userId = req.user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return null;
+  }
+  return userId;
+}
+
 async function getAllProjects(req: Request, res: Response) {
-  console.log("getAllProjects");
-  // TODO get projects by user_id
+  const userId = requireUserId(req, res);
+  if (!userId) return;
+
   try {
-    const projects = await ProjectService.getProjectsWithTasklistIds();
-    if (projects?.length === 0) {
-      res.status(204).json(projects);
-    }
-    if (projects?.length > 0) {
-      res.status(200).json(projects);
-    }
+    const projects = await ProjectService.getProjectsWithTasklistIds(userId);
+    res.status(200).json(projects);
   } catch (db_error) {
-    console.log(db_error);
-    res.sendStatus(404);
+    res.status(500).json({ error: "Unable to load projects" });
   }
 }
 
 async function getProject(req: Request, res: Response) {
-  const { project_id } = req.params;
-  console.log("getProject");
+  const userId = requireUserId(req, res);
+  if (!userId) return;
 
   try {
-    const project = await ProjectService.getProjectById(String(project_id));
-
+    const project = await ProjectService.getProjectById(String(req.params.project_id), userId);
+    if (!project) {
+      res.status(404).json({ error: "Project not found" });
+      return;
+    }
     res.status(200).json(project);
   } catch (db_error) {
-    // THIS MAY not be a db error
-    res.status(404).json(db_error);
+    res.status(500).json({ error: "Unable to load project" });
   }
 }
 
 async function createProject(req: Request, res: Response) {
-  console.log("createProject");
-  const { name } = req.body;
+  const userId = requireUserId(req, res);
+  if (!userId) return;
+
+  const name = String(req.body.name ?? "").trim();
+  if (name.length < 3) {
+    res.status(400).json({ error: "Project name must be at least 3 characters" });
+    return;
+  }
 
   try {
-    const project = await ProjectService.createProject(name);
-
+    const project = await ProjectService.createProject(name, userId);
     res.status(201).json(project);
   } catch (db_error) {
-    res.status(404).json(db_error);
+    res.status(500).json({ error: "Unable to create project" });
   }
 }
-//204 status code is used for Update (put) or delete (delete) methods.
+
 async function updateProject(req: Request, res: Response) {
-  const { project_id } = req.params;
-  const { name } = req.body;
-  console.log("updateProject");
+  const userId = requireUserId(req, res);
+  if (!userId) return;
+
+  const name = String(req.body.name ?? "").trim();
+  if (name.length < 3) {
+    res.status(400).json({ error: "Project name must be at least 3 characters" });
+    return;
+  }
 
   try {
-    const project = await ProjectService.updateProject(String(project_id), name);
-    res.status(204).json(project);
+    const project = await ProjectService.updateProject(
+      String(req.params.project_id),
+      name,
+      userId
+    );
+    if (!project) {
+      res.status(404).json({ error: "Project not found" });
+      return;
+    }
+    res.status(200).json(project);
   } catch (db_error) {
-    res.status(400).json({ error: "project not found", db_error });
+    res.status(404).json({ error: "Project not found" });
   }
 }
 
 async function deleteProject(req: Request, res: Response) {
-  const { project_id } = req.params;
-  console.log("deleteProject");
+  const userId = requireUserId(req, res);
+  if (!userId) return;
 
   try {
-    const project = await ProjectService.deleteProject(String(project_id));
-    console.log("project deleted", project);
+    const deleted = await ProjectService.deleteProject(String(req.params.project_id), userId);
+    if (!deleted) {
+      res.status(404).json({ error: "Project not found" });
+      return;
+    }
     res.sendStatus(204);
   } catch (db_error) {
-    res.status(404).json({ error: "Project not found", db_error });
+    res.status(404).json({ error: "Project not found" });
   }
 }
 

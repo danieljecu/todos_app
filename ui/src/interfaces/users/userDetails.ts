@@ -1,7 +1,7 @@
 export default interface IUserDetails {
   id: number;
-  email?: string;
-  username: string;
-  first_name?: string;
-  last_name?: string;
+  email?: string | null;
+  username?: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
 }

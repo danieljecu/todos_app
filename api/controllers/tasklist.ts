@@ -1,79 +1,113 @@
 import { Request, Response } from "express";
-import { prisma } from "./../utils/db_client";
-import { TasklistService } from "./../services";
+import { ProjectService, TasklistService } from "./../services";
+
+function requireUserId(req: Request, res: Response): number | null {
+  const userId = req.user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return null;
+  }
+  return userId;
+}
+
+async function assertProjectAccess(req: Request, res: Response, projectId: number) {
+  const userId = requireUserId(req, res);
+  if (!userId) return false;
+  const allowed = await ProjectService.userCanAccessProject(userId, projectId);
+  if (!allowed) {
+    res.status(404).json({ error: "Project not found" });
+    return false;
+  }
+  return true;
+}
 
 async function getAllTasklists(req: Request, res: Response) {
-  const { project_id } = req.params;
-  console.log("proID", project_id);
-  const tasklists = await TasklistService.getTasklistsByProjectId(
-    Number(project_id)
-  );
-  console.log("getAllTasklists", tasklists);
+  const projectId = Number(req.params.project_id);
+  if (!(await assertProjectAccess(req, res, projectId))) return;
 
-  if (tasklists?.length > 0) {
+  try {
+    const tasklists = await TasklistService.getTasklistsByProjectId(projectId);
     res.status(200).json(tasklists);
-  } else {
-    res.sendStatus(404);
+  } catch (db_error) {
+    res.status(500).json({ error: "Unable to load lists" });
   }
 }
 
 async function getTasklist(req: Request, res: Response) {
-  const { project_id, tasklist_id } = req.params;
-  console.log("getTasklist");
+  const projectId = Number(req.params.project_id);
+  if (!(await assertProjectAccess(req, res, projectId))) return;
 
-  //TODO why is not working
   try {
-    const tasklist = await TasklistService.getTasklistById(Number(tasklist_id));
-
+    const tasklist = await TasklistService.getTasklistById(Number(req.params.tasklist_id));
+    if (!tasklist || tasklist.project_id !== projectId) {
+      res.status(404).json({ error: "List not found" });
+      return;
+    }
     res.status(200).json(tasklist);
   } catch (db_error) {
-    res.status(404).json({ error: "test get tasklist error", db_error });
+    res.status(404).json({ error: "List not found" });
   }
 }
 
 async function createTasklist(req: Request, res: Response) {
-  // const { project_id } = req.params;
-  const { project_id, name } = req.body;
+  const projectId = Number(req.params.project_id ?? req.body.project_id);
+  if (!(await assertProjectAccess(req, res, projectId))) return;
 
-  console.log("createTasklist", project_id, name);
+  const name = String(req.body.name ?? "").trim();
+  if (!name) {
+    res.status(400).json({ error: "List name is required" });
+    return;
+  }
 
   try {
-    const tasklist = await TasklistService.createTasklist(project_id, name);
-
+    const tasklist = await TasklistService.createTasklist(projectId, name);
     res.status(201).json(tasklist);
   } catch (db_error) {
-    res.status(404).json(db_error);
+    res.status(500).json({ error: "Unable to create list" });
   }
 }
 
 async function updateTasklist(req: Request, res: Response) {
-  const { project_id, tasklist_id } = req.params;
-  const { name } = req.body;
+  const projectId = Number(req.params.project_id);
+  if (!(await assertProjectAccess(req, res, projectId))) return;
 
-  console.log("updateTasklist");
+  const name = String(req.body.name ?? "").trim();
+  if (!name) {
+    res.status(400).json({ error: "List name is required" });
+    return;
+  }
 
   try {
-    const tasklist = TasklistService.updateTasklist(
-      Number(tasklist_id),
+    const existing = await TasklistService.getTasklistById(Number(req.params.tasklist_id));
+    if (!existing || existing.project_id !== projectId) {
+      res.status(404).json({ error: "List not found" });
+      return;
+    }
+    const tasklist = await TasklistService.updateTasklist(
+      Number(req.params.tasklist_id),
       name,
-      Number(project_id)
+      projectId
     );
-    res.status(204).json(tasklist);
+    res.status(200).json(tasklist);
   } catch (db_error) {
-    res.status(400).json({ error: "project not found", db_error });
+    res.status(404).json({ error: "List not found" });
   }
 }
 
 async function deleteTasklist(req: Request, res: Response) {
-  const { project_id, tasklist_id } = req.params;
+  const projectId = Number(req.params.project_id);
+  if (!(await assertProjectAccess(req, res, projectId))) return;
 
   try {
-    const tasklist = await TasklistService.deleteTasklist(Number(tasklist_id));
-
-    console.log("deleteTasklist");
-    res.sendStatus(200).json(tasklist);
+    const existing = await TasklistService.getTasklistById(Number(req.params.tasklist_id));
+    if (!existing || existing.project_id !== projectId) {
+      res.status(404).json({ error: "List not found" });
+      return;
+    }
+    await TasklistService.deleteTasklist(Number(req.params.tasklist_id));
+    res.sendStatus(204);
   } catch (db_error) {
-    res.status(404).json({ error: "tasklist not found", db_error });
+    res.status(404).json({ error: "List not found" });
   }
 }
 

@@ -1,121 +1,65 @@
-import { PaletteColorOptions, PaletteMode } from "@mui/material";
-import {
-  createTheme,
-  PaletteOptions,
-  Theme as MuiTheme,
-} from "@mui/material/styles";
-import { IPropsColor } from "interfaces";
-import { TypeText, TypeBackground } from "@mui/material/styles/createPalette";
+import { createTheme } from "@mui/material/styles";
+import { PaletteMode } from "@mui/material";
 
-// Expose the semantic color tokens on the MUI theme so emotion styled
-// components can read them from context and react to mode changes.
-declare module "@mui/material/styles" {
-  interface Theme {
-    colors: IPropsColor;
-  }
-  interface ThemeOptions {
-    colors?: IPropsColor;
-  }
-}
-
-// Brand colors — identical in both modes
-const brand = {
-  navy: "#013d54",
-  navyLight: "#3a6781",
-  navyDark: "#00172b",
-  ocean: "#3c8fc5",
-  oceanLight: "#75bff8",
-  oceanDark: "#006294",
-  grassGreen: "#81AF41",
-  grassGreenLight: "#b3e170",
-  grassGreenDark: "#517f0c",
-  tangerine: "#f57e20",
-  tangerineLight: "#ffaf52",
-  tangerineDark: "#bc4f00",
-  greyCool: "#E5E6E5",
-  greyCloudy: "#c9c9c8",
-  greyCharcoal: "#363936",
-};
-
-// Semantic tokens for surfaces/text, per mode
-const lightColors: IPropsColor = {
-  ...brand,
-  pageBg: "#f4f6f8",
-  surface: "#ffffff",
-  border: "#d5d8dc",
-  textPrimary: "#20262b",
-  textSecondary: "#5f6360",
-  cardHeader: "#e3f1fb",
-};
-
-const darkColors: IPropsColor = {
-  ...brand,
-  pageBg: "#10161a",
-  surface: "#1c242b",
-  border: "#3b464f",
-  textPrimary: "#e6e9eb",
-  textSecondary: "#9fa8ae",
-  cardHeader: "#16324a",
-};
-
-export const getColors = (mode: PaletteMode): IPropsColor =>
-  mode === "dark" ? darkColors : lightColors;
-
-const getPalette = (mode: PaletteMode): PaletteOptions => {
-  const colors = getColors(mode);
-
-  const primary: PaletteColorOptions = {
-    main: colors.ocean,
-    contrastText: "#ffffff",
-  };
-
-  const secondary: PaletteColorOptions = {
-    main: colors.tangerine,
-    contrastText: "#ffffff",
-  };
-
-  const warning: PaletteColorOptions = {
-    main: colors.tangerineLight,
-    contrastText: colors.greyCharcoal,
-  };
-
-  const success: PaletteColorOptions = {
-    main: colors.grassGreen,
-    contrastText: colors.greyCharcoal,
-  };
-
-  const info: PaletteColorOptions = {
-    main: mode === "dark" ? colors.navyLight : colors.navy,
-    contrastText: "#ffffff",
-  };
-
-  const text: Partial<TypeText> = {
-    primary: colors.textPrimary,
-    secondary: colors.textSecondary,
-  };
-
-  const background: Partial<TypeBackground> = {
-    default: colors.pageBg,
-    paper: colors.surface,
-  };
-
-  return {
+export const getTheme = (mode: PaletteMode) => createTheme({
+  palette: {
     mode,
-    primary,
-    secondary,
-    warning,
-    success,
-    info,
-    text,
-    background,
-    divider: colors.border,
-  };
-};
+    primary: {
+      main: mode === "dark" ? "#8acbb4" : "#0f5c4c",
+      contrastText: mode === "dark" ? "#10251e" : "#fffaf3",
+    },
+    secondary: {
+      main: mode === "dark" ? "#e3bd78" : "#8a5a12",
+      contrastText: mode === "dark" ? "#2a1c0b" : "#fffaf3",
+    },
+    error: {
+      main: mode === "dark" ? "#f29b91" : "#9b2c2c",
+    },
+    background: {
+      default: mode === "dark" ? "#171d1a" : "#f4efe6",
+      paper: mode === "dark" ? "#242c27" : "#fffaf3",
+    },
+    text: {
+      primary: mode === "dark" ? "#f1ede4" : "#1c1915",
+      secondary: mode === "dark" ? "#c4c4b8" : "#5c564c",
+    },
+    divider: mode === "dark" ? "#505b51" : "#d9d0c1",
+  },
+  typography: {
+    fontFamily: '"Source Sans 3", "Segoe UI", sans-serif',
+    h1: { fontFamily: '"Fraunces", Georgia, serif', fontWeight: 700 },
+    h2: { fontFamily: '"Fraunces", Georgia, serif', fontWeight: 700 },
+    h3: { fontFamily: '"Fraunces", Georgia, serif', fontWeight: 650 },
+    h4: { fontFamily: '"Fraunces", Georgia, serif', fontWeight: 650 },
+    h5: { fontFamily: '"Fraunces", Georgia, serif', fontWeight: 650 },
+    h6: { fontFamily: '"Fraunces", Georgia, serif', fontWeight: 650 },
+    button: { textTransform: "none", fontWeight: 700 },
+  },
+  shape: { borderRadius: 12 },
+  components: {
+    MuiButton: {
+      styleOverrides: {
+        root: { minHeight: 44 },
+      },
+    },
+    MuiIconButton: {
+      styleOverrides: {
+        root: { minWidth: 44, minHeight: 44 },
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        root: { minHeight: 44 },
+      },
+    },
+    MuiCheckbox: {
+      styleOverrides: {
+        root: { minWidth: 44, minHeight: 44 },
+      },
+    },
+  },
+});
 
-export const getTheme = (mode: PaletteMode): MuiTheme =>
-  createTheme({ palette: getPalette(mode), colors: getColors(mode) });
-
-// Back-compat default export: light-mode tokens/palette
-const Theme = { colors: lightColors, palette: getPalette("light") };
+const Theme = getTheme("light");
 
 export default Theme;
