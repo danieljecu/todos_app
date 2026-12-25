@@ -1,0 +1,868 @@
+import React from "react";
+import {
+  Alert,
+  AppBar,
+  Box,
+  Button,
+  Checkbox,
+  Chip,
+  CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  FormControl,
+  IconButton,
+  InputLabel,
+  MenuItem,
+  Select,
+  Stack,
+  TextField,
+  Toolbar,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from "@mui/material";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import LogoutIcon from "@mui/icons-material/Logout";
+import { useNavigate, useParams } from "react-router-dom";
+import { toast } from "react-toastify";
+import { useCurrentUser } from "contexts/auth";
+import { ProjectService, TasklistService, TaskService } from "services";
+import { IProjectDetails, ITaskDetails, ITasklistDetails } from "interfaces";
+import { STATUSES, TaskStatusEnum } from "constants/taskStatuses";
+import { getApiErrorMessage } from "utils/api-client";
+
+type Filter = "all" | "active" | "completed";
+type SortKey = "due" | "created" | "title";
+
+type ConfirmState = {
+  title: string;
+  body: string;
+  confirmLabel: string;
+  onConfirm: () => Promise<void>;
+} | null;
+
+function formatDueDate(value?: string | null) {
+  if (!value) return "No due date";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "No due date";
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
+function toDateInput(value?: string | null) {
+  if (!value) return "";
+  return value.slice(0, 10);
+}
+
+export const Home = () => {
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("md"));
+  const navigate = useNavigate();
+  const { projectId, listId } = useParams();
+  const { user, logout } = useCurrentUser();
+
+  const [projects, setProjects] = React.useState<IProjectDetails[]>([]);
+  const [project, setProject] = React.useState<IProjectDetails | null>(null);
+  const [tasks, setTasks] = React.useState<ITaskDetails[]>([]);
+  const [loadingProjects, setLoadingProjects] = React.useState(true);
+  const [loadingBoard, setLoadingBoard] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const [projectName, setProjectName] = React.useState("");
+  const [listName, setListName] = React.useState("");
+  const [taskTitle, setTaskTitle] = React.useState("");
+  const [taskDescription, setTaskDescription] = React.useState("");
+  const [taskDueDate, setTaskDueDate] = React.useState("");
+  const [filter, setFilter] = React.useState<Filter>("all");
+  const [sortKey, setSortKey] = React.useState<SortKey>("due");
+  const [search, setSearch] = React.useState("");
+  const [editingProjectId, setEditingProjectId] = React.useState<number | null>(null);
+  const [editingProjectName, setEditingProjectName] = React.useState("");
+  const [editingListId, setEditingListId] = React.useState<number | null>(null);
+  const [editingListName, setEditingListName] = React.useState("");
+  const [editingTask, setEditingTask] = React.useState<ITaskDetails | null>(null);
+  const [confirm, setConfirm] = React.useState<ConfirmState>(null);
+  const [busy, setBusy] = React.useState(false);
+
+  const selectedProjectId = projectId ? Number(projectId) : projects[0]?.id;
+  const selectedListId = listId
+    ? Number(listId)
+    : project?.task_lists?.[0]?.id;
+
+  const loadProjects = React.useCallback(async () => {
+    setLoadingProjects(true);
+    setError("");
+    try {
+      const response = await ProjectService.getProjects();
+      setProjects(response.data);
+      return response.data;
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Unable to load projects"));
+      return [];
+    } finally {
+      setLoadingProjects(false);
+    }
+  }, []);
+
+  const loadProject = React.useCallback(async (id: number) => {
+    setLoadingBoard(true);
+    setError("");
+    try {
+      const response = await ProjectService.getProject(id);
+      setProject(response.data);
+      return response.data;
+    } catch (err) {
+      setProject(null);
+      setError(getApiErrorMessage(err, "Unable to load this project"));
+      return null;
+    } finally {
+      setLoadingBoard(false);
+    }
+  }, []);
+
+  const loadTasks = React.useCallback(async (id: number) => {
+    try {
+      const response = await TaskService.getTasksByTasklistId(id);
+      setTasks(response.data);
+    } catch (err) {
+      setTasks([]);
+      setError(getApiErrorMessage(err, "Unable to load tasks"));
+    }
+  }, []);
+
+  React.useEffect(() => {
+    loadProjects();
+  }, [loadProjects]);
+
+  React.useEffect(() => {
+    if (!selectedProjectId) {
+      setProject(null);
+      setTasks([]);
+      return;
+    }
+    loadProject(selectedProjectId);
+  }, [selectedProjectId, loadProject]);
+
+  React.useEffect(() => {
+    if (!selectedListId) {
+      setTasks([]);
+      return;
+    }
+    loadTasks(selectedListId);
+  }, [selectedListId, loadTasks]);
+
+  const visibleTasks = React.useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return tasks
+      .filter((task) => {
+        if (filter === "active") return task.task_status_id !== TaskStatusEnum.Completed;
+        if (filter === "completed") return task.task_status_id === TaskStatusEnum.Completed;
+        return true;
+      })
+      .filter((task) => {
+        if (!query) return true;
+        return (
+          task.title.toLowerCase().includes(query) ||
+          (task.description || "").toLowerCase().includes(query)
+        );
+      })
+      .sort((a, b) => {
+        switch (sortKey) {
+          case "title":
+            return a.title.localeCompare(b.title);
+          case "created":
+            return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+          case "due":
+            return String(a.due_date || "9999").localeCompare(String(b.due_date || "9999"));
+          default: {
+            const exhaustive: never = sortKey;
+            return exhaustive;
+          }
+        }
+      });
+  }, [tasks, filter, search, sortKey]);
+
+  const refreshBoard = async () => {
+    const nextProjects = await loadProjects();
+    if (selectedProjectId) {
+      await loadProject(selectedProjectId);
+    } else if (nextProjects[0]) {
+      navigate(`/project/${nextProjects[0].id}`);
+    }
+    if (selectedListId) await loadTasks(selectedListId);
+  };
+
+  const handleCreateProject = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (projectName.trim().length < 3) {
+      setError("Project name must be at least 3 characters");
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await ProjectService.createProject(projectName.trim());
+      setProjectName("");
+      await loadProjects();
+      navigate(`/project/${response.data.id}`);
+      toast.success("Project created");
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Unable to create project"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateList = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedProjectId || !listName.trim()) return;
+    setBusy(true);
+    try {
+      const created = await TasklistService.createTasklist(selectedProjectId, listName.trim());
+      setListName("");
+      await loadProject(selectedProjectId);
+      await loadProjects();
+      navigate(`/project/${selectedProjectId}/list/${created.id}`);
+      toast.success("List created");
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Unable to create list"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateTask = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedListId || !taskTitle.trim()) return;
+    setBusy(true);
+    try {
+      await TaskService.createTask({
+        title: taskTitle.trim(),
+        description: taskDescription.trim(),
+        due_date: taskDueDate || null,
+        task_list_id: selectedListId,
+        task_status_id: TaskStatusEnum.NotStarted,
+      });
+      setTaskTitle("");
+      setTaskDescription("");
+      setTaskDueDate("");
+      await loadTasks(selectedListId);
+      toast.success("Task added");
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Unable to add task"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const runConfirm = async () => {
+    if (!confirm) return;
+    setBusy(true);
+    try {
+      await confirm.onConfirm();
+      setConfirm(null);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Unable to complete that action"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Box sx={{ minHeight: "100vh" }}>
+      <AppBar position="sticky" color="inherit" elevation={0} sx={{ borderBottom: "1px solid", borderColor: "divider" }}>
+        <Toolbar sx={{ gap: 1, minHeight: { xs: 56, sm: 64 }, px: { xs: 1.5, sm: 2 } }}>
+          <Typography variant="h5" component="p" sx={{ flexGrow: 1 }}>
+            Todos
+          </Typography>
+          <TextField
+            size="small"
+            label="Search tasks"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            sx={{ display: { xs: "none", sm: "block" }, minWidth: 220 }}
+          />
+          <Typography color="text.secondary" sx={{ display: { xs: "none", sm: "block" } }}>
+            {user?.email}
+          </Typography>
+          <Button
+            color="inherit"
+            startIcon={<LogoutIcon />}
+            onClick={async () => {
+              await logout();
+            }}
+          >
+            Log out
+          </Button>
+        </Toolbar>
+      </AppBar>
+
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "1fr", md: "280px 1fr" },
+          minHeight: "calc(100vh - 72px)",
+        }}
+      >
+        <Box
+          component="nav"
+          aria-label="Projects"
+          sx={{
+            borderRight: { md: "1px solid" },
+            borderColor: "divider",
+            p: 2,
+            bgcolor: "background.paper",
+          }}
+        >
+          <Typography variant="h6" sx={{ mb: 1 }}>
+            Projects
+          </Typography>
+          <Box component="form" onSubmit={handleCreateProject} sx={{ mb: 2 }}>
+            <Stack direction="row" spacing={1}>
+              <TextField
+                size="small"
+                label="New project"
+                value={projectName}
+                onChange={(event) => setProjectName(event.target.value)}
+                fullWidth
+              />
+              <Button type="submit" variant="contained" disabled={busy}>
+                Add
+              </Button>
+            </Stack>
+          </Box>
+
+          {loadingProjects ? (
+            <CircularProgress size={24} aria-label="Loading projects" />
+          ) : projects.length === 0 ? (
+            <Typography color="text.secondary">
+              No projects yet. Create one to start adding lists and tasks.
+            </Typography>
+          ) : isMobile ? (
+            <Stack spacing={1}>
+              <FormControl fullWidth>
+                <InputLabel id="project-select-label">Current project</InputLabel>
+                <Select
+                  labelId="project-select-label"
+                  label="Current project"
+                  value={selectedProjectId || ""}
+                  onChange={(event) => navigate(`/project/${event.target.value}`)}
+                >
+                  {projects.map((item) => (
+                    <MenuItem key={item.id} value={item.id}>
+                      {item.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+              {selectedProjectId ? (
+                <Stack direction="row" spacing={1}>
+                  <Button
+                    startIcon={<EditOutlinedIcon />}
+                    onClick={() => {
+                      const current = projects.find((item) => item.id === selectedProjectId);
+                      setEditingProjectId(selectedProjectId);
+                      setEditingProjectName(current?.name || "");
+                    }}
+                  >
+                    Rename
+                  </Button>
+                  <Button
+                    color="error"
+                    startIcon={<DeleteOutlineIcon />}
+                    onClick={() => {
+                      const current = projects.find((item) => item.id === selectedProjectId);
+                      if (!current) return;
+                      setConfirm({
+                        title: "Delete project?",
+                        body: `“${current.name}” and all of its lists and tasks will be removed.`,
+                        confirmLabel: "Delete project",
+                        onConfirm: async () => {
+                          await ProjectService.removeProjectById(current.id);
+                          toast.success("Project deleted");
+                          const remaining = await loadProjects();
+                          navigate(remaining[0] ? `/project/${remaining[0].id}` : "/");
+                        },
+                      });
+                    }}
+                  >
+                    Delete
+                  </Button>
+                </Stack>
+              ) : null}
+              {editingProjectId === selectedProjectId ? (
+                <Stack direction="row" spacing={1}>
+                  <TextField
+                    size="small"
+                    label="Project name"
+                    value={editingProjectName}
+                    onChange={(event) => setEditingProjectName(event.target.value)}
+                    fullWidth
+                    autoFocus
+                  />
+                  <Button
+                    onClick={async () => {
+                      if (!selectedProjectId) return;
+                      await ProjectService.updateProjectById(selectedProjectId, editingProjectName.trim());
+                      setEditingProjectId(null);
+                      await refreshBoard();
+                    }}
+                  >
+                    Save
+                  </Button>
+                </Stack>
+              ) : null}
+            </Stack>
+          ) : (
+            <Stack spacing={1}>
+              {projects.map((item) => (
+                <Box
+                  key={item.id}
+                  sx={{
+                    border: "1px solid",
+                    borderColor: item.id === selectedProjectId ? "primary.main" : "divider",
+                    borderRadius: 2,
+                    p: 1,
+                  }}
+                >
+                  {editingProjectId === item.id ? (
+                    <Stack direction="row" spacing={1}>
+                      <TextField
+                        size="small"
+                        value={editingProjectName}
+                        onChange={(event) => setEditingProjectName(event.target.value)}
+                        fullWidth
+                        autoFocus
+                      />
+                      <Button
+                        onClick={async () => {
+                          await ProjectService.updateProjectById(item.id, editingProjectName.trim());
+                          setEditingProjectId(null);
+                          await refreshBoard();
+                        }}
+                      >
+                        Save
+                      </Button>
+                    </Stack>
+                  ) : (
+                    <Stack direction="row" alignItems="center" spacing={0.5}>
+                      <Button
+                        onClick={() => navigate(`/project/${item.id}`)}
+                        sx={{ justifyContent: "flex-start", flexGrow: 1 }}
+                      >
+                        {item.name}
+                      </Button>
+                      <IconButton
+                        aria-label={`Rename ${item.name}`}
+                        onClick={() => {
+                          setEditingProjectId(item.id);
+                          setEditingProjectName(item.name);
+                        }}
+                      >
+                        <EditOutlinedIcon />
+                      </IconButton>
+                      <IconButton
+                        aria-label={`Delete ${item.name}`}
+                        onClick={() =>
+                          setConfirm({
+                            title: "Delete project?",
+                            body: `“${item.name}” and all of its lists and tasks will be removed.`,
+                            confirmLabel: "Delete project",
+                            onConfirm: async () => {
+                              await ProjectService.removeProjectById(item.id);
+                              toast.success("Project deleted");
+                              const remaining = await loadProjects();
+                              navigate(remaining[0] ? `/project/${remaining[0].id}` : "/");
+                            },
+                          })
+                        }
+                      >
+                        <DeleteOutlineIcon />
+                      </IconButton>
+                    </Stack>
+                  )}
+                </Box>
+              ))}
+            </Stack>
+          )}
+        </Box>
+
+        <Box sx={{ p: { xs: 2, md: 3 } }}>
+          {error ? (
+            <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError("")}>
+              {error}
+            </Alert>
+          ) : null}
+
+          <TextField
+            size="small"
+            label="Search tasks"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            fullWidth
+            sx={{ display: { xs: "block", sm: "none" }, mb: 2 }}
+          />
+
+          {!selectedProjectId ? (
+            <PaperEmpty
+              title="Create your first project"
+              body="Projects group related lists, like Personal or Work."
+            />
+          ) : loadingBoard ? (
+            <CircularProgress aria-label="Loading project" />
+          ) : !project ? (
+            <PaperEmpty title="Project not found" body="Choose another project from the list." />
+          ) : (
+            <Stack spacing={3}>
+              <Box>
+                <Typography variant="h4" component="h1">
+                  {project.name}
+                </Typography>
+                <Typography color="text.secondary">
+                  {project.task_lists.length} list{project.task_lists.length === 1 ? "" : "s"}
+                </Typography>
+              </Box>
+
+              <Box component="form" onSubmit={handleCreateList}>
+                <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                  <TextField
+                    label="New list"
+                    value={listName}
+                    onChange={(event) => setListName(event.target.value)}
+                    fullWidth
+                  />
+                  <Button type="submit" variant="outlined" disabled={busy}>
+                    Add list
+                  </Button>
+                </Stack>
+              </Box>
+
+              {project.task_lists.length === 0 ? (
+                <PaperEmpty
+                  title="No lists yet"
+                  body="Add a list such as Today or Errands, then start capturing tasks."
+                />
+              ) : (
+                <>
+                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                    {project.task_lists.map((list: ITasklistDetails) => (
+                      <Chip
+                        key={list.id}
+                        label={list.name}
+                        color={list.id === selectedListId ? "primary" : "default"}
+                        onClick={() => navigate(`/project/${project.id}/list/${list.id}`)}
+                        onDelete={() =>
+                          setConfirm({
+                            title: "Delete list?",
+                            body: `“${list.name}” and its tasks will be removed.`,
+                            confirmLabel: "Delete list",
+                            onConfirm: async () => {
+                              await TasklistService.deleteTasklist(project.id, list.id);
+                              toast.success("List deleted");
+                              await loadProject(project.id);
+                              navigate(`/project/${project.id}`);
+                            },
+                          })
+                        }
+                      />
+                    ))}
+                  </Stack>
+
+                  {selectedListId ? (
+                    <Stack spacing={2}>
+                      <Stack direction={{ xs: "column", sm: "row" }} spacing={1} alignItems={{ sm: "center" }}>
+                        {editingListId === selectedListId ? (
+                          <>
+                            <TextField
+                              size="small"
+                              value={editingListName}
+                              onChange={(event) => setEditingListName(event.target.value)}
+                            />
+                            <Button
+                              onClick={async () => {
+                                await TasklistService.updateTasklist(
+                                  project.id,
+                                  selectedListId,
+                                  editingListName.trim()
+                                );
+                                setEditingListId(null);
+                                await loadProject(project.id);
+                              }}
+                            >
+                              Save list
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            startIcon={<EditOutlinedIcon />}
+                            onClick={() => {
+                              const current = project.task_lists.find((list) => list.id === selectedListId);
+                              setEditingListId(selectedListId);
+                              setEditingListName(current?.name || "");
+                            }}
+                          >
+                            Rename list
+                          </Button>
+                        )}
+                        <FormControl size="small" sx={{ minWidth: 140 }}>
+                          <InputLabel id="filter-label">Show</InputLabel>
+                          <Select
+                            labelId="filter-label"
+                            label="Show"
+                            value={filter}
+                            onChange={(event) => setFilter(event.target.value as Filter)}
+                          >
+                            <MenuItem value="all">All tasks</MenuItem>
+                            <MenuItem value="active">Active</MenuItem>
+                            <MenuItem value="completed">Completed</MenuItem>
+                          </Select>
+                        </FormControl>
+                        <FormControl size="small" sx={{ minWidth: 150 }}>
+                          <InputLabel id="sort-label">Sort</InputLabel>
+                          <Select
+                            labelId="sort-label"
+                            label="Sort"
+                            value={sortKey}
+                            onChange={(event) => setSortKey(event.target.value as SortKey)}
+                          >
+                            <MenuItem value="due">Due date</MenuItem>
+                            <MenuItem value="created">Newest</MenuItem>
+                            <MenuItem value="title">Title</MenuItem>
+                          </Select>
+                        </FormControl>
+                      </Stack>
+
+                      <Box
+                        component="form"
+                        onSubmit={handleCreateTask}
+                        sx={{
+                          p: 2,
+                          border: "1px solid",
+                          borderColor: "divider",
+                          borderRadius: 2,
+                          bgcolor: "background.paper",
+                        }}
+                      >
+                        <Stack spacing={1.5}>
+                          <TextField
+                            label="Task title"
+                            value={taskTitle}
+                            onChange={(event) => setTaskTitle(event.target.value)}
+                            required
+                            fullWidth
+                          />
+                          <TextField
+                            label="Description"
+                            value={taskDescription}
+                            onChange={(event) => setTaskDescription(event.target.value)}
+                            fullWidth
+                            multiline
+                            minRows={2}
+                          />
+                          <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+                            <TextField
+                              label="Due date"
+                              type="date"
+                              value={taskDueDate}
+                              onChange={(event) => setTaskDueDate(event.target.value)}
+                              InputLabelProps={{ shrink: true }}
+                              fullWidth
+                            />
+                            <Button type="submit" variant="contained" disabled={busy}>
+                              Add task
+                            </Button>
+                          </Stack>
+                        </Stack>
+                      </Box>
+
+                      {visibleTasks.length === 0 ? (
+                        <PaperEmpty
+                          title="No tasks match this view"
+                          body="Add a task, or change the filter and search to see more."
+                        />
+                      ) : (
+                        <Stack spacing={1.5} divider={<Divider flexItem />}>
+                          {visibleTasks.map((task) => {
+                            const completed = task.task_status_id === TaskStatusEnum.Completed;
+                            return (
+                              <Box
+                                key={task.id}
+                                sx={{
+                                  display: "grid",
+                                  gridTemplateColumns: "auto 1fr auto",
+                                  gap: 1,
+                                  alignItems: "start",
+                                  opacity: completed ? 0.72 : 1,
+                                }}
+                              >
+                                <Checkbox
+                                  checked={completed}
+                                  inputProps={{ "aria-label": `Mark ${task.title} ${completed ? "incomplete" : "complete"}` }}
+                                  onChange={async () => {
+                                    await TaskService.updateTaskById(task.id, {
+                                      title: task.title,
+                                      description: task.description,
+                                      due_date: task.due_date,
+                                      task_list_id: task.task_list_id,
+                                      task_status_id: completed
+                                        ? TaskStatusEnum.NotStarted
+                                        : TaskStatusEnum.Completed,
+                                    });
+                                    await loadTasks(task.task_list_id);
+                                  }}
+                                />
+                                <Box>
+                                  <Typography sx={{ textDecoration: completed ? "line-through" : "none", fontWeight: 700 }}>
+                                    {task.title}
+                                  </Typography>
+                                  <Typography color="text.secondary" variant="body2">
+                                    {task.description || "No description"}
+                                  </Typography>
+                                  <Stack direction="row" spacing={1} sx={{ mt: 0.5 }} flexWrap="wrap" useFlexGap>
+                                    <Chip size="small" label={STATUSES[task.task_status_id]?.name || "Unknown"} />
+                                    <Chip size="small" variant="outlined" label={formatDueDate(task.due_date)} />
+                                  </Stack>
+                                </Box>
+                                <Stack direction="row">
+                                  <IconButton aria-label={`Edit ${task.title}`} onClick={() => setEditingTask(task)}>
+                                    <EditOutlinedIcon />
+                                  </IconButton>
+                                  <IconButton
+                                    aria-label={`Delete ${task.title}`}
+                                    onClick={() =>
+                                      setConfirm({
+                                        title: "Delete task?",
+                                        body: `“${task.title}” will be removed.`,
+                                        confirmLabel: "Delete task",
+                                        onConfirm: async () => {
+                                          await TaskService.deleteTaskById(task.id);
+                                          await loadTasks(task.task_list_id);
+                                          toast.success("Task deleted");
+                                        },
+                                      })
+                                    }
+                                  >
+                                    <DeleteOutlineIcon />
+                                  </IconButton>
+                                </Stack>
+                              </Box>
+                            );
+                          })}
+                        </Stack>
+                      )}
+                    </Stack>
+                  ) : null}
+                </>
+              )}
+            </Stack>
+          )}
+        </Box>
+      </Box>
+
+      <Dialog open={Boolean(editingTask)} onClose={() => setEditingTask(null)} fullWidth maxWidth="sm">
+        <DialogTitle>Edit task</DialogTitle>
+        <DialogContent>
+          {editingTask ? (
+            <Stack spacing={2} sx={{ mt: 1 }}>
+              <TextField
+                label="Title"
+                value={editingTask.title}
+                onChange={(event) => setEditingTask({ ...editingTask, title: event.target.value })}
+                fullWidth
+              />
+              <TextField
+                label="Description"
+                value={editingTask.description || ""}
+                onChange={(event) => setEditingTask({ ...editingTask, description: event.target.value })}
+                fullWidth
+                multiline
+                minRows={3}
+              />
+              <TextField
+                label="Due date"
+                type="date"
+                value={toDateInput(editingTask.due_date)}
+                onChange={(event) => setEditingTask({ ...editingTask, due_date: event.target.value })}
+                InputLabelProps={{ shrink: true }}
+                fullWidth
+              />
+              <FormControl fullWidth>
+                <InputLabel id="status-label">Status</InputLabel>
+                <Select
+                  labelId="status-label"
+                  label="Status"
+                  value={editingTask.task_status_id}
+                  onChange={(event) =>
+                    setEditingTask({ ...editingTask, task_status_id: Number(event.target.value) })
+                  }
+                >
+                  {STATUSES.map((status) => (
+                    <MenuItem key={status.id} value={status.id}>
+                      {status.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </Stack>
+          ) : null}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditingTask(null)}>Cancel</Button>
+          <Button
+            variant="contained"
+            onClick={async () => {
+              if (!editingTask) return;
+              await TaskService.updateTaskById(editingTask.id, {
+                title: editingTask.title,
+                description: editingTask.description,
+                due_date: editingTask.due_date,
+                task_list_id: editingTask.task_list_id,
+                task_status_id: editingTask.task_status_id,
+              });
+              await loadTasks(editingTask.task_list_id);
+              setEditingTask(null);
+              toast.success("Task updated");
+            }}
+          >
+            Save task
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={Boolean(confirm)} onClose={() => setConfirm(null)}>
+        <DialogTitle>{confirm?.title}</DialogTitle>
+        <DialogContent>
+          <Typography>{confirm?.body}</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirm(null)}>Cancel</Button>
+          <Button color="error" variant="contained" onClick={runConfirm} disabled={busy}>
+            {confirm?.confirmLabel}
+          </Button>
+        </DialogActions>
+      </Dialog>
+    </Box>
+  );
+};
+
+function PaperEmpty({ title, body }: { title: string; body: string }) {
+  return (
+    <Box
+      sx={{
+        p: 3,
+        border: "1px dashed",
+        borderColor: "divider",
+        borderRadius: 2,
+        bgcolor: "background.paper",
+      }}
+    >
+      <Typography variant="h6">{title}</Typography>
+      <Typography color="text.secondary">{body}</Typography>
+    </Box>
+  );
+}

@@ -14,7 +14,9 @@ services:
   flyway:
     image: flyway/flyway
     command: -url=jdbc:postgresql://db/todo -schemas=public -user=user
-      -password=password -connectRetries=5 migrate
+      -password=password -connectRetries=5
+      -locations=filesystem:/flyway/sql/schema,filesystem:/flyway/sql/seed
+      migrate
     volumes:
       - ./Migrations:/flyway/sql
     depends_on:

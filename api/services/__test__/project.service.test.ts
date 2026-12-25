@@ -64,6 +64,17 @@ describe("Project Service", () => {
           name: body.projectName,
           project_users: { create: [{ user_id: body.user_id }] },
         },
+        select: {
+          id: true,
+          name: true,
+          task_lists: {
+            select: {
+              id: true,
+              name: true,
+              project_id: true,
+            },
+          },
+        },
       });
       expect(result).toEqual(mockProject);
     });
@@ -118,6 +129,17 @@ describe("Project Service", () => {
         },
         data: {
           name: body.projectName,
+        },
+        select: {
+          id: true,
+          name: true,
+          task_lists: {
+            select: {
+              id: true,
+              name: true,
+              project_id: true,
+            },
+          },
         },
       });
       expect(result).toEqual(mockProject);

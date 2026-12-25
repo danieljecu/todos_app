@@ -1,64 +1,50 @@
 import client from "../utils/api-client";
-
 import { ITasklistDetails } from "../interfaces";
 
 const getTasklistsByProjectId = async (
   projectId: number
 ): Promise<ITasklistDetails[]> => {
-  console.log(projectId);
-  if (projectId !== undefined || projectId !== null) {
-    return (
-      await client.get<ITasklistDetails[]>(
-        "/project/" + projectId + "/tasklist"
-      )
-    ).data;
-  }
-  return [];
-  //return client.get<ITasklistDetails[]>('/tasklist');
-  //return client.get<ITasklistDetails[]>(`/tasklist?projectId=${projectId}`);
+  const response = await client.get<ITasklistDetails[]>(
+    `/project/${projectId}/tasklist`
+  );
+  return response.data;
 };
 
 const createTasklist = async (
-  projectId: number | string,
-  tasklist: ITasklistDetails
+  projectId: number,
+  name: string
 ): Promise<ITasklistDetails> => {
-  return (
-    await client.post<ITasklistDetails>(
-      `project/${projectId}/tasklist`,
-      tasklist
-    )
-  ).data;
+  const response = await client.post<ITasklistDetails>(
+    `/project/${projectId}/tasklist`,
+    { name, project_id: projectId }
+  );
+  return response.data;
 };
 
 const deleteTasklist = async (
-  projectId: number | string,
-  tasklistId: number | string
-): Promise<ITasklistDetails> => {
-  return (
-    await client.delete<ITasklistDetails>(
-      `project/${projectId}/tasklist/${tasklistId}`
-    )
-  ).data;
+  projectId: number,
+  tasklistId: number
+): Promise<void> => {
+  await client.delete(`/project/${projectId}/tasklist/${tasklistId}`);
 };
 
 const updateTasklist = async (
-  projectId: number | string,
+  projectId: number,
   tasklistId: number,
-  tasklist: ITasklistDetails
+  name: string
 ): Promise<ITasklistDetails> => {
-  return (
-    await client.put<ITasklistDetails>(
-      `project/${projectId}/tasklist/${tasklistId}`,
-      tasklist
-    )
-  ).data;
+  const response = await client.put<ITasklistDetails>(
+    `/project/${projectId}/tasklist/${tasklistId}`,
+    { name }
+  );
+  return response.data;
 };
 
 const TasklistService = {
-  // getTasklistsByProjectId,
+  getTasklistsByProjectId,
   createTasklist,
   deleteTasklist,
-  // updateTasklist
+  updateTasklist,
 };
 
 export default TasklistService;

@@ -1,16 +1,9 @@
 {
+  "extends": "./tsconfig.json",
   "compilerOptions": {
-    "baseUrl": "./src",
-    "paths": {
-      "@components": ["./src/components"],
-      "@constants": ["./src/constants"],
-      "@interfaces": ["./src/interfaces"],
-      "@pages": ["./src/pages"],
-      "@dummydata": ["./src/test/dummydata"],
-      "@styles": ["./src/styles"],
-      "@services": ["./src/services"],
-      "@utils": ["./src/utils"],
-      "@test-utils": ["./src/test-utils"]
-    }
+    "jsx": "react-jsx",
+    "esModuleInterop": true,
+    "allowJs": true,
+    "isolatedModules": true
   }
 }

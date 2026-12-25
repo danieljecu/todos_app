@@ -1,79 +1,52 @@
-import { PaletteColorOptions } from "@mui/material";
-import { PaletteOptions } from "@mui/material/styles";
-import { IPropsColor } from "interfaces";
-import { TypeText, TypeBackground } from "@mui/material/styles/createPalette";
+import { createTheme } from "@mui/material/styles";
 
-const colors: IPropsColor = {
-  navy: "#013d54",
-  navyLight: "#3a6781",
-  navyDark: "#00172b",
-  ocean: "#3c8fc5",
-  oceanLight: "#75bff8",
-  oceanDark: "#006294",
-  grassGreen: "#81AF41",
-  grassGreenLight: "#b3e170",
-  grassGreenDark: "#517f0c",
-  tangerine: "#f57e20",
-  tangerineLight: "#ffaf52",
-  tangerineDark: "#bc4f00",
-  greyCool: "#E5E6E5",
-  greyCloudy: "#c9c9c8",
-  greyCharcoal: "#363936",
-  // Semantic tokens for surfaces/text (light theme)
-  pageBg: "#f4f6f8",
-  surface: "#ffffff",
-  border: "#d5d8dc",
-  textPrimary: "#20262b",
-  textSecondary: "#5f6360",
-  cardHeader: "#e3f1fb",
-};
-
-const primary: PaletteColorOptions = {
-  main: colors.ocean,
-  contrastText: "#ffffff",
-};
-
-const secondary: PaletteColorOptions = {
-  main: colors.tangerine,
-  contrastText: "#ffffff",
-};
-
-const warning: PaletteColorOptions = {
-  main: colors.tangerineLight,
-  contrastText: colors.greyCharcoal,
-};
-
-const success: PaletteColorOptions = {
-  main: colors.grassGreen,
-  contrastText: colors.greyCharcoal,
-};
-
-const info: PaletteColorOptions = {
-  main: colors.navy,
-  contrastText: "#ffffff",
-};
-const text: Partial<TypeText> = {
-  primary: colors.textPrimary,
-  secondary: colors.textSecondary,
-};
-
-const background: Partial<TypeBackground> = {
-  default: colors.pageBg,
-  paper: colors.surface,
-};
-
-const palette: PaletteOptions = {
-  mode: "light",
-  primary,
-  secondary,
-  warning,
-  success,
-  info,
-  text,
-  background,
-  divider: colors.border,
-};
-
-const Theme = { colors, palette };
+const Theme = createTheme({
+  palette: {
+    mode: "light",
+    primary: {
+      main: "#0f5c4c",
+      contrastText: "#fffaf3",
+    },
+    secondary: {
+      main: "#8a5a12",
+      contrastText: "#fffaf3",
+    },
+    error: {
+      main: "#9b2c2c",
+    },
+    background: {
+      default: "#f4efe6",
+      paper: "#fffaf3",
+    },
+    text: {
+      primary: "#1c1915",
+      secondary: "#5c564c",
+    },
+    divider: "#d9d0c1",
+  },
+  typography: {
+    fontFamily: '"Source Sans 3", "Segoe UI", sans-serif',
+    h1: { fontFamily: '"Fraunces", Georgia, serif', fontWeight: 700 },
+    h2: { fontFamily: '"Fraunces", Georgia, serif', fontWeight: 700 },
+    h3: { fontFamily: '"Fraunces", Georgia, serif', fontWeight: 650 },
+    h4: { fontFamily: '"Fraunces", Georgia, serif', fontWeight: 650 },
+    h5: { fontFamily: '"Fraunces", Georgia, serif', fontWeight: 650 },
+    h6: { fontFamily: '"Fraunces", Georgia, serif', fontWeight: 650 },
+    button: { textTransform: "none", fontWeight: 700 },
+  },
+  shape: { borderRadius: 12 },
+  components: {
+    MuiButton: {
+      styleOverrides: {
+        root: { minHeight: 44 },
+      },
+    },
+    MuiIconButton: {
+      styleOverrides: {
+        root: { minWidth: 44, minHeight: 44 },
+      },
+    },
+  },
+});
 
 export default Theme;

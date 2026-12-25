@@ -1,10 +1,13 @@
 import { AxiosResponse } from "axios";
 import client from "../utils/api-client";
-
 import { ITaskDetails } from "../interfaces";
 
-const getTasks = (): Promise<AxiosResponse<ITaskDetails[]>> => {
-  return client.get<ITaskDetails[]>("/task");
+export type TaskWritePayload = {
+  title: string;
+  description?: string;
+  due_date?: string | null;
+  task_list_id: number;
+  task_status_id?: number;
 };
 
 const getTasksByTasklistId = (
@@ -14,28 +17,24 @@ const getTasksByTasklistId = (
 };
 
 const createTask = (
-  tasklistId: number,
-  body: ITaskDetails
+  body: TaskWritePayload
 ): Promise<AxiosResponse<ITaskDetails>> => {
-  return client.post<ITaskDetails>(`/task?tasklist=${tasklistId}`, body);
+  return client.post<ITaskDetails>(`/task?tasklist=${body.task_list_id}`, body);
 };
 
-const deleteTaskById = (
-  taskId: number
-): Promise<AxiosResponse<ITaskDetails>> => {
-  return client.delete<ITaskDetails>(`/task/${taskId}`);
+const deleteTaskById = (taskId: number): Promise<AxiosResponse<void>> => {
+  return client.delete(`/task/${taskId}`);
 };
 
 const updateTaskById = (
   taskId: number,
-  body: ITaskDetails
+  body: Partial<TaskWritePayload>
 ): Promise<AxiosResponse<ITaskDetails>> => {
   return client.put<ITaskDetails>(`/task/${taskId}`, body);
 };
 
 const TaskService = {
   getTasksByTasklistId,
-  getTasks,
   createTask,
   deleteTaskById,
   updateTaskById,

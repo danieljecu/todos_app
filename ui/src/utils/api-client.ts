@@ -1,6 +1,4 @@
-//@es-lint-disable-next-line no-unused-vars
-import axios, { AxiosRequestHeaders, AxiosRequestConfig } from "axios";
-import { NAVIGATION_ROUTES } from "constants/navigation";
+import axios from "axios";
 import { TokenService } from "../services";
 
 const client = axios.create({
@@ -10,56 +8,44 @@ const client = axios.create({
   },
 });
 
-client.interceptors.request.use(
-  (config: any) => {
-    //if accestoken is expired, refresh it
-    const accessToken = TokenService.getLocalAccessToken(); //This can be getAccessToken()
-
-    if (accessToken) {
-      config.headers.authorization = `Bearer ${accessToken}`;
-    }
-
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
+client.interceptors.request.use((config) => {
+  const accessToken = TokenService.getLocalAccessToken();
+  if (accessToken) {
+    config.headers.authorization = `Bearer ${accessToken}`;
   }
-);
+  return config;
+});
 
 client.interceptors.response.use(
   (response) => response,
   async (err) => {
     const originalConfig = err.config;
-    console.log("org,:", originalConfig);
-
-    if (err.response && err.response.status === 401) {
+    if (err.response?.status === 401 && originalConfig && !originalConfig._retry) {
       const refreshToken = TokenService.getLocalRefreshToken();
-
-      // this should check if the URL is not the refresh and if the refresh token exists it should try get a new access token
-      if (originalConfig.url !== NAVIGATION_ROUTES.REFRESH && refreshToken) {
+      if (refreshToken && originalConfig.url !== "/refresh") {
+        originalConfig._retry = true;
         try {
-          const rs = await client.post(NAVIGATION_ROUTES.REFRESH, {
-            refreshToken: TokenService.getLocalRefreshToken(),
-          });
-
-          console.log("response", rs);
-
-          const { accessToken } = rs.data;
-
-          console.log("updateNewAccessToken", accessToken);
-          TokenService.setAccessToken(accessToken);
-
+          const rs = await client.post("/refresh", { refreshToken });
+          TokenService.setAccessToken(rs.data.accessToken);
+          originalConfig.headers.authorization = `Bearer ${rs.data.accessToken}`;
           return client(originalConfig);
-        } catch (_error) {
-          console.log("remove refresh token expired");
+        } catch (refreshError) {
           TokenService.handleLogout();
-          return Promise.reject(_error);
+          return Promise.reject(refreshError);
         }
       }
     }
-
     return Promise.reject(err);
   }
 );
 
 export default client;
+
+export function getApiErrorMessage(error: unknown, fallback: string) {
+  if (typeof error === "object" && error && "response" in error) {
+    const response = (error as { response?: { data?: { error?: string; errors?: { msg: string }[] } } }).response;
+    if (response?.data?.error) return response.data.error;
+    if (response?.data?.errors?.[0]?.msg) return response.data.errors[0].msg;
+  }
+  return fallback;
+}

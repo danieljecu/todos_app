@@ -1,35 +1,18 @@
-import React, { useState, useContext } from "react";
-// import { useLocalStorageState } from "../../utils";
+import React, { useContext, useEffect, useMemo, useState } from "react";
 import { AuthService, TokenService } from "../../services";
 import { AxiosResponse } from "axios";
 import { IUserDetails } from "interfaces";
 import { IUserSession } from "interfaces/users";
 
-// TokenService in Local Storage to persist the access token, maybe the user too
-// AuthService is the service that handles the login and register
-// AuthProvider is the context provider that holds the auth state
-
-// where do you handle user response from the server at context level (authprovider)?
-// (AuthService)
-
-const AuthContext = React.createContext<IAuthContext | null>(null);
 interface UserCredentialsFormDataType {
   email: string;
   password: string;
 }
 
-function handleUserResponse(response: AxiosResponse<IUserSession>) {
-  TokenService.setAccessToken(response.data.accessToken || "");
-  TokenService.setRefreshToken(response.data.refreshToken || "");
-  TokenService.setUser(response.data.user || "");
-  return response;
-}
-
 interface IAuthContext {
-  user: any | null;
-  // accessToken: string | null;
-  setAccessToken: (value: string) => void;
-  logout: () => void;
+  user: IUserDetails | null;
+  initializing: boolean;
+  logout: () => Promise<void>;
   login: (
     formData: UserCredentialsFormDataType
   ) => Promise<AxiosResponse<IUserSession>>;
@@ -38,91 +21,73 @@ interface IAuthContext {
   ) => Promise<AxiosResponse<IUserSession>>;
 }
 
+const AuthContext = React.createContext<IAuthContext | null>(null);
+
+function persistSession(response: AxiosResponse<IUserSession>) {
+  if (response.data.accessToken) {
+    TokenService.setAccessToken(response.data.accessToken);
+  }
+  if (response.data.refreshToken) {
+    TokenService.setRefreshToken(response.data.refreshToken);
+  }
+  if (response.data.user) {
+    TokenService.setUser(response.data.user);
+  }
+  return response;
+}
+
 const useCurrentUser = () => {
   const context = useContext(AuthContext);
   if (!context) {
-    throw new Error(
-      "useCurrentUser must ve used inside the AuthContext.Provider"
-    );
+    throw new Error("useCurrentUser must be used inside AuthProvider");
   }
   return context;
 };
 
-async function getUser() {
-  let userData: IUserDetails | null = null;
+const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<IUserDetails | null>(null);
+  const [initializing, setInitializing] = useState(true);
 
-  const token = TokenService.getLocalAccessToken();
-  if (token) {
-    userData = await TokenService.getUser();
-  }
-
-  return userData;
-}
-
-const AuthProvider: React.FC = ({ children }) => {
-  // const [user, setUser] = useLocalStorageState<IUserDetails | null>(
-  //   "user",
-  //   null
-  // );
-  const [user, setUser] = React.useState<IUserDetails | null>(null);
-  const [error, setError] = useState<string>("test error");
-  const [accessToken, setAccessToken] = useState(() => {
-    let val = localStorage.getItem("accessToken") || "not set";
-    if (val === "not set") {
-      // setUser(null);
+  useEffect(() => {
+    const token = TokenService.getLocalAccessToken();
+    const storedUser = TokenService.getUser();
+    if (token && storedUser) {
+      setUser(storedUser);
+    } else {
+      TokenService.handleLogout();
     }
-    // console.log("set initial context", val);
-    return val;
-  });
+    setInitializing(false);
+  }, []);
 
-  React.useEffect(() => {
-    getUser().then((userData) => {
-      setUser(userData);
-    });
-  }, [setUser]);
-
-  const handleLogin = async ({
-    email,
-    password,
-  }: UserCredentialsFormDataType) =>
-    AuthService.login({ email, password })
-      .then(handleUserResponse)
-      .then((response) => {
-        // setAccessToken(response.data.accessToken || "");
-        setUser(response.data?.user);
-        return response;
-      });
-
-  const handleRegister = async (formData: UserCredentialsFormDataType) =>
-    AuthService.register(formData)
-      .then(handleUserResponse)
-      .then((response) => {
-        // setAccessToken(response.data.accessToken || "");
-        setUser(response.data?.user);
-        return response;
-      });
-
-  const logout = () => {
-    setAccessToken("");
-    setUser(null);
-    console.log("logout");
-    AuthService.logout(); // calls tokenService to remove user data from localStorage
+  const handleLogin = async (formData: UserCredentialsFormDataType) => {
+    const response = persistSession(await AuthService.login(formData));
+    setUser(response.data.user);
+    return response;
   };
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        // accessToken,
-        setAccessToken,
-        logout,
-        login: handleLogin,
-        register: handleRegister,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const handleRegister = async (formData: UserCredentialsFormDataType) => {
+    const response = persistSession(await AuthService.register(formData));
+    setUser(response.data.user);
+    return response;
+  };
+
+  const logout = async () => {
+    await AuthService.logout();
+    setUser(null);
+  };
+
+  const value = useMemo(
+    () => ({
+      user,
+      initializing,
+      logout,
+      login: handleLogin,
+      register: handleRegister,
+    }),
+    [user, initializing]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export { AuthContext, AuthProvider, useCurrentUser };

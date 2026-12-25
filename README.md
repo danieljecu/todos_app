@@ -44,6 +44,14 @@ Personal project for learning full-stack development and cloud deployment. Topic
 - Full stack via `docker-compose up`: Postgres + Flyway migrations + Node API
 - No cloud hosting
 
+## Local development
+
+1. Start Postgres and apply schema + seed (`Migrations/schema`, then `Migrations/seed`).
+2. In `api/`, copy `.env.example` to `.env` and run `npm install && npm start` (API on port 3000).
+3. In `ui/`, run `npm install && npm start`.
+
+Seed login: `daniel@u.com` / `password`.
+
 /api
 
 /ui

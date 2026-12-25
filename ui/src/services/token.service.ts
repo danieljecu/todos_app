@@ -1,68 +1,47 @@
-import { IUserDetails, IUserSession } from "interfaces";
+import { IUserDetails } from "interfaces";
 
-let accessToken = "",
-  refreshToken = "";
-
-function getUserSession() {
-  const token = getLocalAccessToken();
-  const refreshToken = getLocalRefreshToken();
-  const user = getUser();
-
-  return {
-    accessToken: token,
-    refreshToken: refreshToken,
-    user: user,
-  };
+function getLocalAccessToken() {
+  return localStorage.getItem("accessToken");
 }
 
-const getLocalAccessToken = () => {
-  accessToken = localStorage.getItem("accessToken") || accessToken;
-  return accessToken;
-};
-
-const getLocalRefreshToken = () => {
+function getLocalRefreshToken() {
   return localStorage.getItem("refreshToken");
-};
+}
 
-const setAccessToken = (token: string) => {
-  accessToken = token;
-  localStorage.setItem("accessToken", accessToken);
-};
-const setRefreshToken = (token: string) => {
-  refreshToken = token;
-  localStorage.setItem("refreshToken", refreshToken);
-};
+function setAccessToken(token: string) {
+  localStorage.setItem("accessToken", token);
+}
 
-const updateNewAccessToken = (token: string) => {
-  accessToken = token;
-  localStorage.setItem("accessToken", accessToken as string);
-};
+function setRefreshToken(token: string) {
+  localStorage.setItem("refreshToken", token);
+}
 
-const handleLogout = async () => {
-  window.localStorage.removeItem("accessToken");
-  window.localStorage.removeItem("refreshToken");
-  window.localStorage.removeItem("user");
-}; // clear the token in localStorage and the user data
+function handleLogout() {
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("refreshToken");
+  localStorage.removeItem("user");
+}
 
-const getUser = () => {
-  return JSON.parse(
-    window.localStorage.getItem("user") ||
-      JSON.stringify({ id: undefined, email: "not set" })
-  );
-};
+function getUser(): IUserDetails | null {
+  const raw = localStorage.getItem("user");
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as IUserDetails;
+    return parsed?.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
-const setUser = (user: any) => {
-  //   console.log(JSON.stringify(user));
+function setUser(user: IUserDetails) {
   localStorage.setItem("user", JSON.stringify(user));
-};
-// This tocken service is used to handle the token in the app, to not think about localStorage
+}
+
 const TokenService = {
-  getUserSession,
   getLocalAccessToken,
   getLocalRefreshToken,
   setAccessToken,
   setRefreshToken,
-  updateNewAccessToken,
   handleLogout,
   setUser,
   getUser,

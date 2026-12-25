@@ -5,8 +5,8 @@ import {
   refreshToken,
   logout,
 } from "../controllers/auth.controller";
-import { NextFunction, Router, Response, Request } from "express";
-import { check, param, body, validationResult } from "express-validator";
+import { Router } from "express";
+import { check } from "express-validator";
 import generalValidate from "./generalValidate";
 
 const AuthRouter = Router();
@@ -20,10 +20,10 @@ AuthRouter.post("/logout", generalValidate, logout);
 AuthRouter.post(
   "/register",
   [
-    check("email").isEmail(),
+    check("email").isEmail().withMessage("Enter a valid email address"),
     check("password")
-      .isLength({ min: 3 })
-      .withMessage("password must be at least 3 characters long")
+      .isLength({ min: 8 })
+      .withMessage("Password must be at least 8 characters long")
       .trim(),
   ],
   generalValidate,
@@ -33,10 +33,10 @@ AuthRouter.post(
 AuthRouter.post(
   "/login",
   [
-    check("email").isEmail(),
+    check("email").isEmail().withMessage("Enter a valid email address"),
     check("password")
       .isLength({ min: 3 })
-      .withMessage("password must be at least 3 characters long")
+      .withMessage("Password must be at least 3 characters long")
       .trim(),
   ],
   generalValidate,

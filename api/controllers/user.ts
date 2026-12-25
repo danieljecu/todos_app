@@ -1,120 +1,71 @@
 import { Request, Response } from "express";
 import { prisma } from "./../utils/db_client";
-import * as bcrypt from "bcryptjs";
+import { toPublicUser } from "../utils/publicUser";
 
 async function getAllUsers(req: Request, res: Response) {
-  const { email } = req.query;
-
-  console.log("getAllUsers");
+  const userId = req.user?.id;
+  if (!userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
 
   try {
-    const users = await prisma.users.findMany({
-      where: {
-        email: email ? { equals: String(email) } : undefined,
-      },
+    const user = await prisma.users.findUnique({
+      where: { id: userId },
     });
-
-    if (users && users.length > 0) {
-      res.status(200).json(users);
+    if (!user) {
+      res.status(404).json({ error: "User not found" });
+      return;
     }
-    if (users && users.length == 0) {
-      res.status(204).json(users);
-    }
+    res.status(200).json(toPublicUser(user));
   } catch (error) {
-    res.status(404).json(error);
+    res.status(500).json({ error: "Unable to load user" });
   }
 }
 
 async function getUser(req: Request, res: Response) {
-  const { user_id } = req.params;
+  const userId = req.user?.id;
+  const requestedId = parseInt(String(req.params.user_id), 10);
+  if (!userId) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  if (requestedId !== userId) {
+    res.status(404).json({ error: "User not found" });
+    return;
+  }
 
   try {
     const user = await prisma.users.findUnique({
-      where: {
-        id: parseInt(String(user_id)),
-      },
+      where: { id: userId },
       select: {
         id: true,
         username: true,
+        email: true,
+        first_name: true,
+        last_name: true,
       },
     });
-
-    console.log("getUser", user);
-
+    if (!user) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
     res.status(200).json(user);
   } catch (db_error) {
-    res.status(404).json(db_error);
+    res.status(404).json({ error: "User not found" });
   }
 }
 
 async function createUser(req: Request, res: Response) {
-  console.log("createUser");
-  try {
-    const { username, email } = req.body;
-    const password = await bcrypt.hash(req.body.password, 10);
-
-    // console.log("createUser", username, email, password);
-    // const userByEmail = await prisma.users.findMany({
-    //   where: {
-    //     email: email,
-    //   },
-    //   select: {
-    //     id: true,
-    //     username: true,
-    //   },
-    // });
-    // console.log("create user find by email", userByEmail);
-
-    const user = await prisma.users.create({
-      data: {
-        username: username,
-        email: email,
-        password: password,
-      },
-    });
-    res.status(201).json({ user: user });
-  } catch (db_error) {
-    res.status(500).json(db_error);
-  }
+  res.status(405).json({ error: "Use /register to create an account" });
 }
 
 async function updateUser(req: Request, res: Response) {
-  const { user_id } = req.params;
-  const { username, email, password } = req.body;
-
-  console.log("updateUser", user_id, username, email);
-  try {
-    const user = await prisma.users.update({
-      where: {
-        id: parseInt(String(user_id)),
-      },
-      data: {
-        username: username,
-        email: email,
-        password: password,
-      },
-    });
-    res.sendStatus(204).json(user);
-  } catch (db_error) {
-    res.status(400).json({ error: "user not found", db_error });
-  }
+  res.status(405).json({ error: "Updating users is not supported" });
 }
 
 async function deleteUser(req: Request, res: Response) {
-  const { user_id } = req.params;
-
-  try {
-    const user = await prisma.users.delete({
-      where: {
-        id: parseInt(String(user_id)),
-      },
-    });
-
-    console.log("deleteUser", user);
-    res.status(204).json(user);
-  } catch (db_error) {
-    res.status(404).json({ error: "user not found", db_error });
-  }
+  res.status(405).json({ error: "Deleting users is not supported" });
 }
 
 export { getAllUsers, getUser, createUser, updateUser, deleteUser };
