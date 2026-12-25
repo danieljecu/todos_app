@@ -50,7 +50,11 @@ export const getTheme = (mode: PaletteMode) => createTheme({
     MuiChip: {
       styleOverrides: {
         root: { minHeight: 44 },
-        deleteIcon: { width: 22, height: 22 },
+      },
+    },
+    MuiCheckbox: {
+      styleOverrides: {
+        root: { minWidth: 44, minHeight: 44 },
       },
     },
   },

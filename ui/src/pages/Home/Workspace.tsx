@@ -29,7 +29,7 @@ import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
 import Brightness4Icon from "@mui/icons-material/Brightness4";
 import Brightness7Icon from "@mui/icons-material/Brightness7";
-import { useNavigate, useParams } from "react-router-dom";
+import { Outlet, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { useCurrentUser } from "contexts/auth";
 import { ProjectService, TasklistService, TaskService } from "services";
@@ -62,6 +62,7 @@ export const Home = () => {
   const [tasks, setTasks] = React.useState<ITaskDetails[]>([]);
   const [loadingProjects, setLoadingProjects] = React.useState(true);
   const [loadingBoard, setLoadingBoard] = React.useState(false);
+  const [loadingTasks, setLoadingTasks] = React.useState(false);
   const [error, setError] = React.useState("");
   const [projectName, setProjectName] = React.useState("");
   const [listName, setListName] = React.useState("");
@@ -84,9 +85,18 @@ export const Home = () => {
   const taskRequestId = React.useRef(0);
 
   const selectedProjectId = projectId ? Number(projectId) : projects[0]?.id;
-  const selectedListId = listId
-    ? Number(listId)
-    : project?.task_lists?.[0]?.id;
+  const parsedListId = listId ? Number(listId) : NaN;
+  const routeListId = Number.isInteger(parsedListId) ? parsedListId : undefined;
+  const listsForProject =
+    project && project.id === selectedProjectId ? project.task_lists : [];
+  const selectedListId =
+    routeListId && listsForProject.some((list) => list.id === routeListId)
+      ? routeListId
+      : listsForProject[0]?.id;
+  const selectedProjectIdRef = React.useRef(selectedProjectId);
+  const selectedListIdRef = React.useRef(selectedListId);
+  selectedProjectIdRef.current = selectedProjectId;
+  selectedListIdRef.current = selectedListId;
 
   const loadProjects = React.useCallback(async () => {
     setLoadingProjects(true);
@@ -104,16 +114,19 @@ export const Home = () => {
   }, []);
 
   const loadProject = React.useCallback(async (id: number) => {
+    if (id !== selectedProjectIdRef.current) return null;
     const requestId = ++projectRequestId.current;
     setLoadingBoard(true);
     setError("");
     try {
       const response = await ProjectService.getProject(id);
       if (requestId !== projectRequestId.current) return null;
+      if (id !== selectedProjectIdRef.current) return null;
       setProject(response.data);
       return response.data;
     } catch (err) {
       if (requestId !== projectRequestId.current) return null;
+      if (id !== selectedProjectIdRef.current) return null;
       setProject(null);
       setError(getApiErrorMessage(err, "Unable to load this project"));
       return null;
@@ -125,15 +138,23 @@ export const Home = () => {
   }, []);
 
   const loadTasks = React.useCallback(async (id: number) => {
+    if (id !== selectedListIdRef.current) return;
     const requestId = ++taskRequestId.current;
+    setLoadingTasks(true);
     try {
       const response = await TaskService.getTasksByTasklistId(id);
       if (requestId !== taskRequestId.current) return;
+      if (id !== selectedListIdRef.current) return;
       setTasks(response.data);
     } catch (err) {
       if (requestId !== taskRequestId.current) return;
+      if (id !== selectedListIdRef.current) return;
       setTasks([]);
       setError(getApiErrorMessage(err, "Unable to load tasks"));
+    } finally {
+      if (requestId === taskRequestId.current) {
+        setLoadingTasks(false);
+      }
     }
   }, []);
 
@@ -151,11 +172,23 @@ export const Home = () => {
   }, [selectedProjectId, loadProject]);
 
   React.useEffect(() => {
+    if (!project || project.id !== selectedProjectId || !routeListId) return;
+    if (project.task_lists.some((list) => list.id === routeListId)) return;
+    const fallback = project.task_lists[0];
+    navigate(
+      fallback ? `/project/${project.id}/list/${fallback.id}` : `/project/${project.id}`,
+      { replace: true }
+    );
+  }, [navigate, project, routeListId, selectedProjectId]);
+
+  React.useEffect(() => {
     if (!selectedListId) {
       setTasks([]);
+      setLoadingTasks(false);
       return;
     }
     setTasks([]);
+    setLoadingTasks(true);
     loadTasks(selectedListId);
   }, [selectedListId, loadTasks]);
 
@@ -200,6 +233,18 @@ export const Home = () => {
     if (selectedListId) await loadTasks(selectedListId);
   };
 
+  const reloadProjectIfCurrent = async (id: number) => {
+    if (selectedProjectIdRef.current === id) {
+      await loadProject(id);
+    }
+  };
+
+  const reloadTasksIfCurrent = async (id: number) => {
+    if (selectedListIdRef.current === id) {
+      await loadTasks(id);
+    }
+  };
+
   const handleCreateProject = async (event: React.FormEvent) => {
     event.preventDefault();
     if (projectName.trim().length < 3) {
@@ -222,7 +267,11 @@ export const Home = () => {
 
   const handleCreateList = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!selectedProjectId || !listName.trim()) return;
+    if (!selectedProjectId) return;
+    if (!listName.trim()) {
+      setError("List name is required");
+      return;
+    }
     setBusy(true);
     try {
       const created = await TasklistService.createTasklist(selectedProjectId, listName.trim());
@@ -240,7 +289,11 @@ export const Home = () => {
 
   const handleCreateTask = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!selectedListId || !taskTitle.trim()) return;
+    if (!selectedListId) return;
+    if (!taskTitle.trim()) {
+      setError("Task title is required");
+      return;
+    }
     setBusy(true);
     try {
       await TaskService.createTask({
@@ -306,7 +359,7 @@ export const Home = () => {
     try {
       await TasklistService.updateTasklist(project.id, selectedListId, name);
       setEditingListId(null);
-      await loadProject(project.id);
+      await reloadProjectIfCurrent(project.id);
     } catch (err) {
       setError(getApiErrorMessage(err, "Unable to rename list"));
     }
@@ -547,14 +600,17 @@ export const Home = () => {
             sx={{ display: { xs: "block", sm: "none" }, mb: 2 }}
           />
 
-          {!selectedProjectId ? (
+          {loadingProjects ||
+          (Boolean(selectedProjectId) &&
+            !error &&
+            (loadingBoard || project?.id !== selectedProjectId)) ? (
+            <CircularProgress aria-label="Loading project" />
+          ) : !selectedProjectId ? (
             <PaperEmpty
               title="Create your first project"
               body="Projects group related lists, like Personal or Work."
             />
-          ) : loadingBoard ? (
-            <CircularProgress aria-label="Loading project" />
-          ) : !project ? (
+          ) : !project || project.id !== selectedProjectId ? (
             <PaperEmpty title="Project not found" body="Choose another project from the list." />
           ) : (
             <Stack spacing={3}>
@@ -590,29 +646,33 @@ export const Home = () => {
                 <>
                   <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
                     {project.task_lists.map((list: ITasklistDetails) => (
-                      <Chip
-                        key={list.id}
-                        label={list.name}
-                        color={list.id === selectedListId ? "primary" : "default"}
-                        onClick={() => navigate(`/project/${project.id}/list/${list.id}`)}
-                        onDelete={() =>
-                          openConfirm({
-                            title: "Delete list?",
-                            body: `“${list.name}” and its tasks will be removed.`,
-                            confirmLabel: "Delete list",
-                            onConfirm: async () => {
-                              await TasklistService.deleteTasklist(project.id, list.id);
-                              toast.success("List deleted");
-                              await loadProject(project.id);
-                              if (list.id === selectedListId) {
-                                navigate(`/project/${project.id}`);
-                              } else if (selectedListId) {
-                                navigate(`/project/${project.id}/list/${selectedListId}`);
-                              }
-                            },
-                          })
-                        }
-                      />
+                      <Stack key={list.id} direction="row" spacing={0.5} alignItems="center">
+                        <Chip
+                          label={list.name}
+                          color={list.id === selectedListId ? "primary" : "default"}
+                          onClick={() => navigate(`/project/${project.id}/list/${list.id}`)}
+                        />
+                        <IconButton
+                          aria-label={`Delete ${list.name}`}
+                          onClick={() =>
+                            openConfirm({
+                              title: "Delete list?",
+                              body: `“${list.name}” and its tasks will be removed.`,
+                              confirmLabel: "Delete list",
+                              onConfirm: async () => {
+                                await TasklistService.deleteTasklist(project.id, list.id);
+                                toast.success("List deleted");
+                                await reloadProjectIfCurrent(project.id);
+                                if (list.id === selectedListIdRef.current) {
+                                  navigate(`/project/${project.id}`);
+                                }
+                              },
+                            })
+                          }
+                        >
+                          <DeleteOutlineIcon />
+                        </IconButton>
+                      </Stack>
                     ))}
                   </Stack>
 
@@ -714,7 +774,9 @@ export const Home = () => {
                         </Stack>
                       </Box>
 
-                      {visibleTasks.length === 0 ? (
+                      {loadingTasks ? (
+                        <CircularProgress aria-label="Loading tasks" />
+                      ) : visibleTasks.length === 0 ? (
                         <PaperEmpty
                           title="No tasks match this view"
                           body="Add a task, or change the filter and search to see more."
@@ -748,7 +810,7 @@ export const Home = () => {
                                           ? TaskStatusEnum.NotStarted
                                           : TaskStatusEnum.Completed,
                                       });
-                                      await loadTasks(task.task_list_id);
+                                      await reloadTasksIfCurrent(task.task_list_id);
                                     } catch (err) {
                                       setError(getApiErrorMessage(err, "Unable to update task"));
                                     }
@@ -785,7 +847,7 @@ export const Home = () => {
                                         confirmLabel: "Delete task",
                                         onConfirm: async () => {
                                           await TaskService.deleteTaskById(task.id);
-                                          await loadTasks(task.task_list_id);
+                                          await reloadTasksIfCurrent(task.task_list_id);
                                           toast.success("Task deleted");
                                         },
                                       })
@@ -893,7 +955,7 @@ export const Home = () => {
                   task_list_id: editingTask.task_list_id,
                   task_status_id: editingTask.task_status_id,
                 });
-                await loadTasks(editingTask.task_list_id);
+                await reloadTasksIfCurrent(editingTask.task_list_id);
                 setEditingTask(null);
                 setEditTaskError("");
                 toast.success("Task updated");
@@ -937,6 +999,7 @@ export const Home = () => {
           </Button>
         </DialogActions>
       </Dialog>
+      <Outlet />
     </Box>
   );
 };

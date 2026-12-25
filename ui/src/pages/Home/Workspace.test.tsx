@@ -1,0 +1,161 @@
+import React from "react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { AppProvider } from "providers/app-provider";
+import { Home } from "pages/Home/Workspace";
+import { ProjectService, TaskService } from "services";
+import ProtectedRouter from "routers/protected.router";
+
+jest.mock("services", () => ({
+  AuthService: {
+    login: jest.fn(),
+    register: jest.fn(),
+    logout: jest.fn(),
+  },
+  TokenService: {
+    getLocalAccessToken: jest.fn(() => "token"),
+    getUser: jest.fn(() => ({ id: 1, email: "daniel@u.com" })),
+    setAccessToken: jest.fn(),
+    setRefreshToken: jest.fn(),
+    setUser: jest.fn(),
+    handleLogout: jest.fn(),
+  },
+  ProjectService: {
+    getProjects: jest.fn(),
+    getProject: jest.fn(),
+  },
+  TaskService: {
+    getTasksByTasklistId: jest.fn(),
+    createTask: jest.fn(),
+  },
+  TasklistService: {
+    createTasklist: jest.fn(),
+    deleteTasklist: jest.fn(),
+  },
+}));
+
+const projectOne = {
+  id: 1,
+  name: "Project",
+  task_lists: [
+    { id: 7, name: "Inbox", project_id: 1, tasks: [] },
+    { id: 8, name: "Later", project_id: 1, tasks: [] },
+  ],
+};
+
+const inboxTask = {
+  id: 11,
+  title: "Existing task",
+  description: "Existing description",
+  task_list_id: 7,
+  task_status_id: 0,
+};
+
+function renderWorkspace(path: string) {
+  return render(
+    <AppProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<Home />}>
+            <Route path="/" element={<></>} />
+            <Route path="/project/:projectId" element={<></>} />
+            <Route path="/project/:projectId/list/:listId" element={<></>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </AppProvider>
+  );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  (ProjectService.getProjects as jest.Mock).mockResolvedValue({
+    data: [{ id: 1, name: "Project" }],
+  });
+  (ProjectService.getProject as jest.Mock).mockResolvedValue({ data: projectOne });
+  (TaskService.getTasksByTasklistId as jest.Mock).mockImplementation(async (id: number) => ({
+    data: id === 7 ? [inboxTask] : [{ ...inboxTask, id: 12, title: "Later task", task_list_id: 8 }],
+  }));
+});
+
+test("shows a loading state instead of an empty project board", async () => {
+  let resolveProjects: (value: { data: Array<{ id: number; name: string }> }) => void = () => {};
+  (ProjectService.getProjects as jest.Mock).mockReturnValue(
+    new Promise((resolve) => {
+      resolveProjects = resolve;
+    })
+  );
+
+  renderWorkspace("/");
+
+  expect(screen.getByLabelText("Loading project")).toBeInTheDocument();
+  expect(screen.queryByText("Create your first project")).not.toBeInTheDocument();
+  expect(screen.queryByText("Project not found")).not.toBeInTheDocument();
+
+  resolveProjects({ data: [{ id: 1, name: "Project" }] });
+  expect(await screen.findByRole("heading", { name: "Project" })).toBeInTheDocument();
+});
+
+test("shows a loading state instead of an empty task list", async () => {
+  let resolveTasks: (value: { data: typeof inboxTask[] }) => void = () => {};
+  (TaskService.getTasksByTasklistId as jest.Mock).mockReturnValue(
+    new Promise((resolve) => {
+      resolveTasks = resolve;
+    })
+  );
+
+  renderWorkspace("/project/1/list/7");
+
+  expect(await screen.findByLabelText("Loading tasks")).toBeInTheDocument();
+  expect(screen.queryByText("No tasks match this view")).not.toBeInTheDocument();
+
+  resolveTasks({ data: [inboxTask] });
+  expect(await screen.findByText("Existing task")).toBeInTheDocument();
+});
+
+test("ignores a list id that does not belong to the open project", async () => {
+  renderWorkspace("/project/1/list/99");
+
+  expect(await screen.findByText("Existing task")).toBeInTheDocument();
+  expect(TaskService.getTasksByTasklistId).not.toHaveBeenCalledWith(99);
+  expect(screen.getByRole("heading", { name: "Project" })).toBeInTheDocument();
+});
+
+test("shows validation when list or task names are blank", async () => {
+  const user = userEvent.setup();
+  renderWorkspace("/project/1/list/7");
+
+  await screen.findByLabelText("New list");
+  await user.click(screen.getByRole("button", { name: "Add list" }));
+  expect(await screen.findByText("List name is required")).toBeInTheDocument();
+
+  await user.type(screen.getByLabelText(/Task title/), "   ");
+  await user.click(screen.getByRole("button", { name: "Add task" }));
+  expect(await screen.findByText("Task title is required")).toBeInTheDocument();
+});
+
+test("keeps search text when opening another list", async () => {
+  const user = userEvent.setup();
+  render(
+    <AppProvider>
+      <MemoryRouter initialEntries={["/project/1"]}>
+        <ProtectedRouter />
+      </MemoryRouter>
+    </AppProvider>
+  );
+
+  const searchFields = await screen.findAllByLabelText("Search tasks");
+  await user.type(searchFields[0], "keep me");
+  await user.click(await screen.findByText("Later"));
+
+  await waitFor(() => {
+    expect(screen.getAllByLabelText("Search tasks")[0]).toHaveValue("keep me");
+  });
+  expect(screen.getByText("Later")).toBeInTheDocument();
+});
+
+test("exposes a named delete control for each list", async () => {
+  renderWorkspace("/project/1/list/7");
+  expect(await screen.findByRole("button", { name: "Delete Inbox" })).toBeInTheDocument();
+});
