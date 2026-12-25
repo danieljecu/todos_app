@@ -28,6 +28,7 @@ jest.mock("services", () => ({
   TaskService: {
     getTasksByTasklistId: jest.fn(),
     createTask: jest.fn(),
+    updateTaskById: jest.fn(),
   },
   TasklistService: {
     createTasklist: jest.fn(),
@@ -158,4 +159,15 @@ test("keeps search text when opening another list", async () => {
 test("exposes a named delete control for each list", async () => {
   renderWorkspace("/project/1/list/7");
   expect(await screen.findByRole("button", { name: "Delete Inbox" })).toBeInTheDocument();
+});
+
+test("toggles completion without rewriting the other task fields", async () => {
+  const user = userEvent.setup();
+  (TaskService.updateTaskById as jest.Mock).mockResolvedValue({ data: inboxTask });
+  renderWorkspace("/project/1/list/7");
+
+  await user.click(await screen.findByRole("checkbox", { name: /Mark Existing task complete/ }));
+  expect(TaskService.updateTaskById).toHaveBeenCalledWith(11, {
+    task_status_id: 2,
+  });
 });

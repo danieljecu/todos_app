@@ -1,5 +1,18 @@
 import { Request, Response } from "express";
 import { ProjectService, TaskService, TasklistService } from "./../services/";
+import { parseDueDateInput } from "../utils/dueDate";
+
+function readDueDate(req: Request, res: Response): { ok: true; value?: string | null } | { ok: false } {
+  if (req.body.due_date === undefined) {
+    return { ok: true };
+  }
+  const parsed = parseDueDateInput(req.body.due_date);
+  if (!parsed.ok) {
+    res.status(400).json({ error: "Due date must be a valid date" });
+    return { ok: false };
+  }
+  return { ok: true, value: parsed.value };
+}
 
 function requireUserId(req: Request, res: Response): number | null {
   const userId = req.user?.id;
@@ -75,11 +88,14 @@ async function createTask(req: Request, res: Response) {
     return;
   }
 
+  const dueDate = readDueDate(req, res);
+  if (!dueDate.ok) return;
+
   try {
     const task = await TaskService.createTask(
       title,
       req.body.description,
-      req.body.due_date,
+      dueDate.value,
       taskListId,
       req.body.task_status_id
     );
@@ -107,14 +123,25 @@ async function updateTask(req: Request, res: Response) {
       return;
     }
 
+    const dueDate = readDueDate(req, res);
+    if (!dueDate.ok) return;
+
+    const userId = requireUserId(req, res);
+    if (!userId) return;
+
     const task = await TaskService.updateTaskById(
       String(req.params.task_id),
       req.body.title !== undefined ? req.body.title.trim() : undefined,
       req.body.description,
-      req.body.due_date,
-      req.body.task_list_id,
-      req.body.task_status_id
+      req.body.due_date === undefined ? undefined : dueDate.value,
+      req.body.task_list_id !== undefined ? Number(req.body.task_list_id) : undefined,
+      req.body.task_status_id !== undefined ? Number(req.body.task_status_id) : undefined,
+      userId
     );
+    if (!task) {
+      res.status(404).json({ error: "Task not found" });
+      return;
+    }
     res.status(200).json(task);
   } catch (db_error) {
     res.status(404).json({ error: "Task not found" });
@@ -130,7 +157,14 @@ async function deleteTask(req: Request, res: Response) {
     }
     if (!(await assertTasklistAccess(req, res, existing.task_list_id))) return;
 
-    await TaskService.deleteTaskById(String(req.params.task_id));
+    const userId = requireUserId(req, res);
+    if (!userId) return;
+
+    const deleted = await TaskService.deleteTaskById(String(req.params.task_id), userId);
+    if (!deleted) {
+      res.status(404).json({ error: "Task not found" });
+      return;
+    }
     res.sendStatus(204);
   } catch (db_error) {
     res.status(404).json({ error: "Task not found" });

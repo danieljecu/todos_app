@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "../utils/db_client";
 
 const taskSelect = {
@@ -14,7 +15,31 @@ const taskSelect = {
 function toDateOrNull(value?: string | Date | null) {
   if (!value) return null;
   const date = value instanceof Date ? value : new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
+  if (Number.isNaN(date.getTime())) {
+    throw new Error("Invalid due date");
+  }
+  return date;
+}
+
+async function userCanAccessTasklist(
+  db: Prisma.TransactionClient | typeof prisma,
+  userId: number,
+  tasklistId: number
+) {
+  const list = await db.task_lists.findUnique({
+    where: { id: tasklistId },
+    select: { project_id: true },
+  });
+  if (!list?.project_id) return false;
+
+  const membership = await db.project_users.findFirst({
+    where: {
+      user_id: userId,
+      project_id: list.project_id,
+    },
+    select: { id: true },
+  });
+  return Boolean(membership);
 }
 
 async function getTasksByTasklistId(tasklistId: string | undefined) {
@@ -60,24 +85,56 @@ async function updateTaskById(
   description: string | undefined,
   due_date: string | Date | null | undefined,
   task_list_id: number | undefined,
-  task_status_id: number | undefined
+  task_status_id: number | undefined,
+  userId?: number
 ) {
-  return prisma.tasks.update({
-    where: { id: parseInt(task_id, 10) },
-    data: {
-      ...(title !== undefined ? { title } : {}),
-      ...(description !== undefined ? { description } : {}),
-      ...(due_date !== undefined ? { due_date: toDateOrNull(due_date) } : {}),
-      ...(task_list_id !== undefined ? { task_list_id } : {}),
-      ...(task_status_id !== undefined ? { task_status_id } : {}),
-    },
-    select: taskSelect,
+  return prisma.$transaction(async (tx) => {
+    const id = parseInt(task_id, 10);
+    const existing = await tx.tasks.findUnique({
+      where: { id },
+      select: { task_list_id: true },
+    });
+    if (!existing?.task_list_id) return null;
+    if (userId && !(await userCanAccessTasklist(tx, userId, existing.task_list_id))) {
+      return null;
+    }
+    if (
+      task_list_id !== undefined &&
+      task_list_id !== existing.task_list_id &&
+      userId &&
+      !(await userCanAccessTasklist(tx, userId, task_list_id))
+    ) {
+      return null;
+    }
+
+    return tx.tasks.update({
+      where: { id },
+      data: {
+        ...(title !== undefined ? { title } : {}),
+        ...(description !== undefined ? { description } : {}),
+        ...(due_date !== undefined ? { due_date: toDateOrNull(due_date) } : {}),
+        ...(task_list_id !== undefined ? { task_list_id } : {}),
+        ...(task_status_id !== undefined ? { task_status_id } : {}),
+      },
+      select: taskSelect,
+    });
   });
 }
 
-async function deleteTaskById(taskId: string) {
-  return prisma.tasks.delete({
-    where: { id: parseInt(taskId, 10) },
+async function deleteTaskById(taskId: string, userId?: number) {
+  return prisma.$transaction(async (tx) => {
+    const id = parseInt(taskId, 10);
+    const existing = await tx.tasks.findUnique({
+      where: { id },
+      select: { task_list_id: true },
+    });
+    if (!existing?.task_list_id) return null;
+    if (userId && !(await userCanAccessTasklist(tx, userId, existing.task_list_id))) {
+      return null;
+    }
+    return tx.tasks.delete({
+      where: { id },
+    });
   });
 }
 

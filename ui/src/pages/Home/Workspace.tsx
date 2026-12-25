@@ -77,6 +77,7 @@ export const Home = () => {
   const [editingListId, setEditingListId] = React.useState<number | null>(null);
   const [editingListName, setEditingListName] = React.useState("");
   const [editingTask, setEditingTask] = React.useState<ITaskDetails | null>(null);
+  const [editingTaskOriginal, setEditingTaskOriginal] = React.useState<ITaskDetails | null>(null);
   const [editTaskError, setEditTaskError] = React.useState("");
   const [confirm, setConfirm] = React.useState<ConfirmState>(null);
   const [confirmError, setConfirmError] = React.useState("");
@@ -802,10 +803,6 @@ export const Home = () => {
                                   onChange={async () => {
                                     try {
                                       await TaskService.updateTaskById(task.id, {
-                                        title: task.title,
-                                        description: task.description,
-                                        due_date: task.due_date,
-                                        task_list_id: task.task_list_id,
                                         task_status_id: completed
                                           ? TaskStatusEnum.NotStarted
                                           : TaskStatusEnum.Completed,
@@ -834,6 +831,7 @@ export const Home = () => {
                                     onClick={() => {
                                       setEditTaskError("");
                                       setEditingTask(task);
+                                      setEditingTaskOriginal(task);
                                     }}
                                   >
                                     <EditOutlinedIcon />
@@ -874,6 +872,7 @@ export const Home = () => {
         open={Boolean(editingTask)}
         onClose={() => {
           setEditingTask(null);
+          setEditingTaskOriginal(null);
           setEditTaskError("");
         }}
         fullWidth
@@ -934,6 +933,7 @@ export const Home = () => {
           <Button
             onClick={() => {
               setEditingTask(null);
+              setEditingTaskOriginal(null);
               setEditTaskError("");
             }}
           >
@@ -948,15 +948,34 @@ export const Home = () => {
                 return;
               }
               try {
-                await TaskService.updateTaskById(editingTask.id, {
-                  title: editingTask.title.trim(),
-                  description: editingTask.description,
-                  due_date: editingTask.due_date,
-                  task_list_id: editingTask.task_list_id,
-                  task_status_id: editingTask.task_status_id,
-                });
-                await reloadTasksIfCurrent(editingTask.task_list_id);
+                const nextTitle = editingTask.title.trim();
+                const payload: {
+                  title?: string;
+                  description?: string;
+                  due_date?: string | null;
+                  task_status_id?: number;
+                } = {};
+                if (!editingTaskOriginal || nextTitle !== editingTaskOriginal.title) {
+                  payload.title = nextTitle;
+                }
+                if (!editingTaskOriginal || (editingTask.description || "") !== (editingTaskOriginal.description || "")) {
+                  payload.description = editingTask.description;
+                }
+                if (
+                  !editingTaskOriginal ||
+                  toDateInput(editingTask.due_date) !== toDateInput(editingTaskOriginal.due_date)
+                ) {
+                  payload.due_date = editingTask.due_date || null;
+                }
+                if (!editingTaskOriginal || editingTask.task_status_id !== editingTaskOriginal.task_status_id) {
+                  payload.task_status_id = editingTask.task_status_id;
+                }
+                if (Object.keys(payload).length > 0) {
+                  await TaskService.updateTaskById(editingTask.id, payload);
+                  await reloadTasksIfCurrent(editingTask.task_list_id);
+                }
                 setEditingTask(null);
+                setEditingTaskOriginal(null);
                 setEditTaskError("");
                 toast.success("Task updated");
               } catch (err) {

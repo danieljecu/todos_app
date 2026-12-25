@@ -5,6 +5,14 @@ import { useCurrentUser } from "./contexts/auth";
 import PublicRouter from "./routers/public.router";
 import ProtectedRouter from "./routers/protected.router";
 
+function getRouterBasename() {
+  const publicUrl = process.env.PUBLIC_URL || "";
+  if (!publicUrl || publicUrl === "." || publicUrl === "/") {
+    return undefined;
+  }
+  return publicUrl.endsWith("/") ? publicUrl.slice(0, -1) : publicUrl;
+}
+
 function App() {
   const auth = useCurrentUser();
 
@@ -23,7 +31,10 @@ function App() {
   }
 
   return (
-    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <BrowserRouter
+      basename={getRouterBasename()}
+      future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+    >
       {auth.user ? <ProtectedRouter /> : <PublicRouter />}
     </BrowserRouter>
   );
