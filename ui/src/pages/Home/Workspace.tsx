@@ -63,6 +63,7 @@ export const Home = () => {
   const [loadingProjects, setLoadingProjects] = React.useState(true);
   const [loadingBoard, setLoadingBoard] = React.useState(false);
   const [loadingTasks, setLoadingTasks] = React.useState(false);
+  const [projectLoadFailed, setProjectLoadFailed] = React.useState(false);
   const [error, setError] = React.useState("");
   const [projectName, setProjectName] = React.useState("");
   const [listName, setListName] = React.useState("");
@@ -97,21 +98,33 @@ export const Home = () => {
   const selectedProjectIdRef = React.useRef(selectedProjectId);
   const selectedListIdRef = React.useRef(selectedListId);
   const loadedProjectIdRef = React.useRef<number | null>(null);
+  const projectsRequestId = React.useRef(0);
+  const projectsRef = React.useRef<IProjectDetails[]>([]);
 
   const loadProjects = React.useCallback(async (background = false) => {
+    const requestId = ++projectsRequestId.current;
     if (!background) {
       setLoadingProjects(true);
+      setError("");
     }
-    setError("");
     try {
       const response = await ProjectService.getProjects();
+      if (requestId !== projectsRequestId.current) {
+        return projectsRef.current;
+      }
+      projectsRef.current = response.data;
       setProjects(response.data);
       return response.data;
     } catch (err) {
+      if (requestId !== projectsRequestId.current) {
+        return projectsRef.current;
+      }
       setError(getApiErrorMessage(err, "Unable to load projects"));
-      return [];
+      return projectsRef.current;
     } finally {
-      setLoadingProjects(false);
+      if (!background && requestId === projectsRequestId.current) {
+        setLoadingProjects(false);
+      }
     }
   }, []);
 
@@ -121,6 +134,7 @@ export const Home = () => {
     if (loadedProjectIdRef.current !== id) {
       setLoadingBoard(true);
     }
+    setProjectLoadFailed(false);
     setError("");
     try {
       const response = await ProjectService.getProject(id);
@@ -134,6 +148,7 @@ export const Home = () => {
       if (id !== selectedProjectIdRef.current) return null;
       loadedProjectIdRef.current = null;
       setProject(null);
+      setProjectLoadFailed(true);
       setError(getApiErrorMessage(err, "Unable to load this project"));
       return null;
     } finally {
@@ -176,6 +191,7 @@ export const Home = () => {
       loadedProjectIdRef.current = null;
       setProject(null);
       setTasks([]);
+      setProjectLoadFailed(false);
       return;
     }
     loadProject(selectedProjectId);
@@ -614,7 +630,8 @@ export const Home = () => {
 
           {(loadingProjects && projects.length === 0) ||
           (Boolean(selectedProjectId) &&
-            (loadingBoard || project?.id !== selectedProjectId)) ? (
+            (loadingBoard ||
+              (project?.id !== selectedProjectId && !projectLoadFailed))) ? (
             <CircularProgress aria-label="Loading project" />
           ) : !selectedProjectId ? (
             <PaperEmpty

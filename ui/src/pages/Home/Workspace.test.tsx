@@ -116,6 +116,44 @@ test("shows a loading state instead of an empty task list", async () => {
   expect(await screen.findByText("Existing task")).toBeInTheDocument();
 });
 
+test("shows project not found after a failed project load", async () => {
+  (ProjectService.getProject as jest.Mock).mockRejectedValue({
+    response: { data: { error: "Project not found" } },
+  });
+  renderWorkspace("/project/99");
+
+  expect(await screen.findByRole("heading", { name: "Project not found" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("Loading project")).not.toBeInTheDocument();
+});
+
+test("ignores a stale project list refresh", async () => {
+  let resolveFirst: (value: { data: Array<{ id: number; name: string }> }) => void = () => {};
+  let resolveSecond: (value: { data: Array<{ id: number; name: string }> }) => void = () => {};
+  (ProjectService.getProjects as jest.Mock)
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveFirst = resolve;
+      })
+    )
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSecond = resolve;
+      })
+    );
+
+  renderWorkspace("/");
+  resolveFirst({ data: [{ id: 1, name: "Project" }] });
+  expect(await screen.findByRole("heading", { name: "Project" })).toBeInTheDocument();
+
+  const user = userEvent.setup();
+  (ProjectService.createProject as jest.Mock).mockResolvedValue({ data: { id: 1, name: "Project" } });
+  await user.type(screen.getByLabelText("New project"), "Another project");
+  await user.click(screen.getByRole("button", { name: "Add" }));
+
+  resolveSecond({ data: [{ id: 1, name: "Project" }, { id: 2, name: "Another project" }] });
+  expect(await screen.findByRole("button", { name: "Another project" })).toBeInTheDocument();
+});
+
 test("ignores a list id that does not belong to the open project", async () => {
   renderWorkspace("/project/1/list/99");
 
