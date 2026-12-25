@@ -27,6 +27,8 @@ import {
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import LogoutIcon from "@mui/icons-material/Logout";
+import Brightness4Icon from "@mui/icons-material/Brightness4";
+import Brightness7Icon from "@mui/icons-material/Brightness7";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { useCurrentUser } from "contexts/auth";
@@ -35,6 +37,7 @@ import { IProjectDetails, ITaskDetails, ITasklistDetails } from "interfaces";
 import { STATUSES, TaskStatusEnum } from "constants/taskStatuses";
 import { getApiErrorMessage } from "utils/api-client";
 import { formatDueDate, toDateInput } from "utils/dates";
+import { useColorMode } from "providers/app-provider";
 
 type Filter = "all" | "active" | "completed";
 type SortKey = "due" | "created" | "title";
@@ -52,6 +55,7 @@ export const Home = () => {
   const navigate = useNavigate();
   const { projectId, listId } = useParams();
   const { user, logout } = useCurrentUser();
+  const { mode, toggleColorMode } = useColorMode();
 
   const [projects, setProjects] = React.useState<IProjectDetails[]>([]);
   const [project, setProject] = React.useState<IProjectDetails | null>(null);
@@ -325,6 +329,9 @@ export const Home = () => {
           <Typography color="text.secondary" sx={{ display: { xs: "none", sm: "block" } }}>
             {user?.email}
           </Typography>
+          <IconButton aria-label="toggle dark mode" color="inherit" onClick={toggleColorMode}>
+            {mode === "dark" ? <Brightness7Icon /> : <Brightness4Icon />}
+          </IconButton>
           <Button
             color="inherit"
             startIcon={<LogoutIcon />}

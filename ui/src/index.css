@@ -11,6 +11,21 @@
   --clay: #9b2c2c;
   --gold: #8a5a12;
   --focus: #0f5c4c;
+  --page-glow: rgba(15, 92, 76, 0.08);
+}
+
+:root[data-color-mode="dark"] {
+  --paper: #171d1a;
+  --paper-raised: #242c27;
+  --ink: #f1ede4;
+  --ink-muted: #c4c4b8;
+  --line: #505b51;
+  --pine: #8acbb4;
+  --pine-dark: #b2dfce;
+  --clay: #f29b91;
+  --gold: #e3bd78;
+  --focus: #a7e5cd;
+  --page-glow: rgba(138, 203, 180, 0.1);
 }
 
 * {
@@ -27,7 +42,7 @@ body {
   margin: 0;
   font-family: "Source Sans 3", "Segoe UI", sans-serif;
   background:
-    radial-gradient(circle at top left, rgba(15, 92, 76, 0.08), transparent 32%),
+    radial-gradient(circle at top left, var(--page-glow), transparent 32%),
     var(--paper);
   color: var(--ink);
   -webkit-font-smoothing: antialiased;

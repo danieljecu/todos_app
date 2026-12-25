@@ -3,6 +3,7 @@ import {
   Alert,
   Box,
   Button,
+  IconButton,
   Paper,
   Stack,
   Tab,
@@ -10,13 +11,17 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import Brightness4Icon from "@mui/icons-material/Brightness4";
+import Brightness7Icon from "@mui/icons-material/Brightness7";
 import { useCurrentUser } from "contexts/auth";
+import { useColorMode } from "providers/app-provider";
 import { getApiErrorMessage } from "utils/api-client";
 
 type Mode = "login" | "register";
 
 export const Login = () => {
   const { login, register } = useCurrentUser();
+  const { mode: colorMode, toggleColorMode } = useColorMode();
   const [mode, setMode] = React.useState<Mode>("login");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
@@ -93,9 +98,14 @@ export const Login = () => {
           borderColor: "divider",
         }}
       >
-        <Typography variant="h3" component="h1" sx={{ mb: 1 }}>
-          Todos
-        </Typography>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+          <Typography variant="h3" component="h1">
+            Todos
+          </Typography>
+          <IconButton aria-label="toggle dark mode" onClick={toggleColorMode}>
+            {colorMode === "dark" ? <Brightness7Icon /> : <Brightness4Icon />}
+          </IconButton>
+        </Stack>
         <Typography color="text.secondary" sx={{ mb: 3 }}>
           Plan projects, keep lists tidy, and finish the work that matters.
         </Typography>
