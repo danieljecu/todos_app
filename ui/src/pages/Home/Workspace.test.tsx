@@ -154,6 +154,58 @@ test("ignores a stale project list refresh", async () => {
   expect(await screen.findByRole("button", { name: "Another project" })).toBeInTheDocument();
 });
 
+test("keeps a successful project list after a newer refresh fails", async () => {
+  let resolveInitial: (value: { data: Array<{ id: number; name: string }> }) => void = () => {};
+  (ProjectService.getProjects as jest.Mock)
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveInitial = resolve;
+      })
+    )
+    .mockRejectedValueOnce(new Error("refresh failed"));
+  (ProjectService.createProject as jest.Mock).mockResolvedValue({ data: { id: 2, name: "Another project" } });
+
+  const user = userEvent.setup();
+  renderWorkspace("/");
+  await user.type(screen.getByLabelText("New project"), "Another project");
+  await user.click(screen.getByRole("button", { name: "Add" }));
+
+  resolveInitial({ data: [{ id: 1, name: "Project" }] });
+  expect(await screen.findByRole("button", { name: "Project" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("Loading projects")).not.toBeInTheDocument();
+});
+
+test("clears the project spinner when a refresh supersedes the first load", async () => {
+  let resolveInitial: (value: { data: Array<{ id: number; name: string }> }) => void = () => {};
+  let resolveRefresh: (value: { data: Array<{ id: number; name: string }> }) => void = () => {};
+  (ProjectService.getProjects as jest.Mock)
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveInitial = resolve;
+      })
+    )
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRefresh = resolve;
+      })
+    );
+  (ProjectService.createProject as jest.Mock).mockResolvedValue({ data: { id: 2, name: "Another project" } });
+
+  const user = userEvent.setup();
+  renderWorkspace("/");
+  expect(screen.getByLabelText("Loading projects")).toBeInTheDocument();
+  await user.type(screen.getByLabelText("New project"), "Another project");
+  await user.click(screen.getByRole("button", { name: "Add" }));
+
+  resolveRefresh({ data: [{ id: 1, name: "Project" }, { id: 2, name: "Another project" }] });
+  expect(await screen.findByRole("button", { name: "Another project" })).toBeInTheDocument();
+  resolveInitial({ data: [{ id: 1, name: "Project" }] });
+  await waitFor(() => {
+    expect(screen.queryByLabelText("Loading projects")).not.toBeInTheDocument();
+  });
+  expect(screen.getByRole("button", { name: "Another project" })).toBeInTheDocument();
+});
+
 test("ignores a list id that does not belong to the open project", async () => {
   renderWorkspace("/project/1/list/99");
 
