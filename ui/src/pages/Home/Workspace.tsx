@@ -258,6 +258,11 @@ export const Home = () => {
     }
   };
 
+  const openConfirm = (nextConfirm: NonNullable<ConfirmState>) => {
+    setConfirmError("");
+    setConfirm(nextConfirm);
+  };
+
   const runConfirm = async () => {
     if (!confirm) return;
     setBusy(true);
@@ -408,7 +413,7 @@ export const Home = () => {
                     onClick={() => {
                       const current = projects.find((item) => item.id === selectedProjectId);
                       if (!current) return;
-                      setConfirm({
+                      openConfirm({
                         title: "Delete project?",
                         body: `“${current.name}” and all of its lists and tasks will be removed.`,
                         confirmLabel: "Delete project",
@@ -494,7 +499,7 @@ export const Home = () => {
                       <IconButton
                         aria-label={`Delete ${item.name}`}
                         onClick={() =>
-                          setConfirm({
+                          openConfirm({
                             title: "Delete project?",
                             body: `“${item.name}” and all of its lists and tasks will be removed.`,
                             confirmLabel: "Delete project",
@@ -584,7 +589,7 @@ export const Home = () => {
                         color={list.id === selectedListId ? "primary" : "default"}
                         onClick={() => navigate(`/project/${project.id}/list/${list.id}`)}
                         onDelete={() =>
-                          setConfirm({
+                          openConfirm({
                             title: "Delete list?",
                             body: `“${list.name}” and its tasks will be removed.`,
                             confirmLabel: "Delete list",
@@ -767,7 +772,7 @@ export const Home = () => {
                                   <IconButton
                                     aria-label={`Delete ${task.title}`}
                                     onClick={() =>
-                                      setConfirm({
+                                      openConfirm({
                                         title: "Delete task?",
                                         body: `“${task.title}” will be removed.`,
                                         confirmLabel: "Delete task",

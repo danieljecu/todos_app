@@ -69,7 +69,7 @@ async function createTask(req: Request, res: Response) {
   }
   if (!(await assertTasklistAccess(req, res, taskListId))) return;
 
-  const title = String(req.body.title ?? "").trim();
+  const title = typeof req.body.title === "string" ? req.body.title.trim() : "";
   if (!title) {
     res.status(400).json({ error: "Task title is required" });
     return;
@@ -102,14 +102,14 @@ async function updateTask(req: Request, res: Response) {
       if (!(await assertTasklistAccess(req, res, Number(req.body.task_list_id)))) return;
     }
 
-    if (req.body.title !== undefined && !String(req.body.title).trim()) {
+    if (req.body.title !== undefined && (typeof req.body.title !== "string" || !req.body.title.trim())) {
       res.status(400).json({ error: "Task title is required" });
       return;
     }
 
     const task = await TaskService.updateTaskById(
       String(req.params.task_id),
-      req.body.title !== undefined ? String(req.body.title).trim() : undefined,
+      req.body.title !== undefined ? req.body.title.trim() : undefined,
       req.body.description,
       req.body.due_date,
       req.body.task_list_id,

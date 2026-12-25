@@ -77,20 +77,35 @@ async function createUser(req: Request, res: Response) {
     }
 
     const requestedUsername = String(username || email.split("@")[0] || "user").trim() || "user";
-    let uniqueUsername = requestedUsername;
-    let suffix = 1;
-    while (await UserService.getUserByUsername(uniqueUsername)) {
-      uniqueUsername = `${requestedUsername}${suffix}`;
+    let suffix = 0;
+    let newUser;
+
+    while (!newUser && suffix < 50) {
+      const uniqueUsername = suffix === 0 ? requestedUsername : `${requestedUsername}${suffix}`;
       suffix += 1;
+      if (await UserService.getUserByUsername(uniqueUsername)) {
+        continue;
+      }
+      try {
+        newUser = await UserService.createNewUser({
+          username: uniqueUsername,
+          email,
+          hashPassword,
+          first_name,
+          last_name,
+        });
+      } catch (createError: any) {
+        if (createError?.code === "P2002" && String(createError?.meta?.target || "").includes("username")) {
+          continue;
+        }
+        throw createError;
+      }
     }
 
-    const newUser = await UserService.createNewUser({
-      username: uniqueUsername,
-      email,
-      hashPassword,
-      first_name,
-      last_name,
-    });
+    if (!newUser) {
+      res.status(500).json({ error: "Unable to create account" });
+      return;
+    }
 
     const publicUser = toPublicUser(newUser);
     res.status(201).json({
