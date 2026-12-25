@@ -13,6 +13,7 @@ import useMediaQuery from "@mui/material/useMediaQuery";
 import { getTheme } from "styles/theme";
 
 const COLOR_MODE_STORAGE_KEY = "todos-color-mode";
+const DARK_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 
 export const ColorModeContext = React.createContext<{
   mode: PaletteMode;
@@ -25,23 +26,46 @@ type AppProviderProps = {
   children: React.ReactNode;
 };
 
+const isPaletteMode = (value: string | null): value is PaletteMode =>
+  value === "light" || value === "dark";
+
+// The user's explicit choice, or null when they have never toggled the theme.
+// Storage can be unavailable (SSR, blocked cookies), so never let it throw.
+const readStoredMode = (): PaletteMode | null => {
+  try {
+    const stored = window.localStorage.getItem(COLOR_MODE_STORAGE_KEY);
+    return isPaletteMode(stored) ? stored : null;
+  } catch {
+    return null;
+  }
+};
+
+const saveStoredMode = (mode: PaletteMode) => {
+  try {
+    window.localStorage.setItem(COLOR_MODE_STORAGE_KEY, mode);
+  } catch {
+    // Ignore: the choice still applies for this session.
+  }
+};
+
 export const AppProvider = ({ children }: AppProviderProps) => {
-  const prefersDark = useMediaQuery("(prefers-color-scheme: dark)");
-  const [mode, setMode] = React.useState<PaletteMode>(() => {
-    const stored = localStorage.getItem(COLOR_MODE_STORAGE_KEY);
-    if (stored === "light" || stored === "dark") return stored;
-    return prefersDark ? "dark" : "light";
-  });
+  // noSsr: read matchMedia during the first render (React 17 otherwise
+  // reports false until after mount). MUI skips matchMedia when it is missing.
+  const prefersDark = useMediaQuery(DARK_SCHEME_QUERY, { noSsr: true });
+  const [storedMode, setStoredMode] = React.useState<PaletteMode | null>(
+    readStoredMode
+  );
+
+  // Until the user picks a mode, follow the OS preference, including later changes.
+  const mode: PaletteMode = storedMode ?? (prefersDark ? "dark" : "light");
 
   const colorMode = React.useMemo(
     () => ({
       mode,
       toggleColorMode: () => {
-        setMode((prev) => {
-          const next = prev === "light" ? "dark" : "light";
-          localStorage.setItem(COLOR_MODE_STORAGE_KEY, next);
-          return next;
-        });
+        const next: PaletteMode = mode === "light" ? "dark" : "light";
+        saveStoredMode(next);
+        setStoredMode(next);
       },
     }),
     [mode]

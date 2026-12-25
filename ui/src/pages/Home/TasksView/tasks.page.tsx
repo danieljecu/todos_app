@@ -48,16 +48,6 @@ export const TasksView: React.FC<{}> = () => {
   };
   console.log(state);
 
-  const CreateTaskContainer = styled.div`
-    min-width: 600px;
-    padding-top: 2rem;
-    display: flex;
-    flex-wrap: wrap;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-  `;
-
   return (
     <DragDropContext onDragStart={onDragStart} onDragEnd={onDragEnd}>
       <CreateTaskContainer>
@@ -219,6 +209,16 @@ export const TasksView: React.FC<{}> = () => {
     </DragDropContext>
   );
 };
+
+const CreateTaskContainer = styled.div`
+  min-width: 600px;
+  padding-top: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+`;
 
 const ColumnContainer = styled.div`
   display: flex;
