@@ -170,6 +170,10 @@ test("keeps a successful project list after a newer refresh fails", async () => 
   await user.type(screen.getByLabelText("New project"), "Another project");
   await user.click(screen.getByRole("button", { name: "Add" }));
 
+  expect(screen.getByLabelText("Loading projects")).toBeInTheDocument();
+  expect(screen.queryByText("No projects yet. Create one to start adding lists and tasks.")).not.toBeInTheDocument();
+  expect(screen.queryByText("Create your first project")).not.toBeInTheDocument();
+
   resolveInitial({ data: [{ id: 1, name: "Project" }] });
   expect(await screen.findByRole("button", { name: "Project" })).toBeInTheDocument();
   expect(screen.queryByLabelText("Loading projects")).not.toBeInTheDocument();

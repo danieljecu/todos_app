@@ -100,10 +100,12 @@ export const Home = () => {
   const loadedProjectIdRef = React.useRef<number | null>(null);
   const projectsRequestId = React.useRef(0);
   const appliedProjectsRequestId = React.useRef(0);
+  const projectsInFlight = React.useRef(0);
   const projectsRef = React.useRef<IProjectDetails[]>([]);
 
   const loadProjects = React.useCallback(async (background = false) => {
     const requestId = ++projectsRequestId.current;
+    projectsInFlight.current += 1;
     if (!background) {
       setLoadingProjects(true);
       setError("");
@@ -116,6 +118,7 @@ export const Home = () => {
       appliedProjectsRequestId.current = requestId;
       projectsRef.current = response.data;
       setProjects(response.data);
+      setLoadingProjects(false);
       return response.data;
     } catch (err) {
       if (requestId !== projectsRequestId.current) {
@@ -124,7 +127,8 @@ export const Home = () => {
       setError(getApiErrorMessage(err, "Unable to load projects"));
       return projectsRef.current;
     } finally {
-      if (requestId === projectsRequestId.current) {
+      projectsInFlight.current -= 1;
+      if (appliedProjectsRequestId.current > 0 || projectsInFlight.current === 0) {
         setLoadingProjects(false);
       }
     }
