@@ -24,6 +24,7 @@ jest.mock("services", () => ({
   ProjectService: {
     getProjects: jest.fn(),
     getProject: jest.fn(),
+    createProject: jest.fn(),
   },
   TaskService: {
     getTasksByTasklistId: jest.fn(),
@@ -159,6 +160,50 @@ test("keeps search text when opening another list", async () => {
 test("exposes a named delete control for each list", async () => {
   renderWorkspace("/project/1/list/7");
   expect(await screen.findByRole("button", { name: "Delete Inbox" })).toBeInTheDocument();
+});
+
+test("keeps the current board visible while projects refresh", async () => {
+  const user = userEvent.setup();
+  let resolveRefresh: (value: { data: Array<{ id: number; name: string }> }) => void = () => {};
+  (ProjectService.createProject as jest.Mock).mockResolvedValue({ data: { id: 2, name: "Later project" } });
+  renderWorkspace("/project/1/list/7");
+
+  expect(await screen.findByRole("heading", { name: "Project" })).toBeInTheDocument();
+  (ProjectService.getProjects as jest.Mock).mockReturnValue(
+    new Promise((resolve) => {
+      resolveRefresh = resolve;
+    })
+  );
+
+  await user.type(screen.getByLabelText("New project"), "Later project");
+  await user.click(screen.getByRole("button", { name: "Add" }));
+
+  expect(screen.getByRole("heading", { name: "Project" })).toBeInTheDocument();
+  expect(screen.queryByLabelText("Loading project")).not.toBeInTheDocument();
+  resolveRefresh({ data: [{ id: 1, name: "Project" }] });
+  await waitFor(() => {
+    expect(ProjectService.getProjects).toHaveBeenCalled();
+  });
+});
+
+test("keeps the current tasks visible while the list refreshes", async () => {
+  const user = userEvent.setup();
+  let resolveReload: (value: { data: typeof inboxTask[] }) => void = () => {};
+  (TaskService.updateTaskById as jest.Mock).mockResolvedValue({ data: inboxTask });
+  renderWorkspace("/project/1/list/7");
+
+  expect(await screen.findByText("Existing task")).toBeInTheDocument();
+  (TaskService.getTasksByTasklistId as jest.Mock).mockReturnValue(
+    new Promise((resolve) => {
+      resolveReload = resolve;
+    })
+  );
+
+  await user.click(screen.getByRole("checkbox", { name: /Mark Existing task complete/ }));
+  expect(screen.getByText("Existing task")).toBeInTheDocument();
+  expect(screen.queryByLabelText("Loading tasks")).not.toBeInTheDocument();
+  resolveReload({ data: [inboxTask] });
+  expect(await screen.findByText("Existing task")).toBeInTheDocument();
 });
 
 test("toggles completion without rewriting the other task fields", async () => {

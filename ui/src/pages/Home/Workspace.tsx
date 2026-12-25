@@ -96,11 +96,12 @@ export const Home = () => {
       : listsForProject[0]?.id;
   const selectedProjectIdRef = React.useRef(selectedProjectId);
   const selectedListIdRef = React.useRef(selectedListId);
-  selectedProjectIdRef.current = selectedProjectId;
-  selectedListIdRef.current = selectedListId;
+  const loadedProjectIdRef = React.useRef<number | null>(null);
 
-  const loadProjects = React.useCallback(async () => {
-    setLoadingProjects(true);
+  const loadProjects = React.useCallback(async (background = false) => {
+    if (!background) {
+      setLoadingProjects(true);
+    }
     setError("");
     try {
       const response = await ProjectService.getProjects();
@@ -117,17 +118,21 @@ export const Home = () => {
   const loadProject = React.useCallback(async (id: number) => {
     if (id !== selectedProjectIdRef.current) return null;
     const requestId = ++projectRequestId.current;
-    setLoadingBoard(true);
+    if (loadedProjectIdRef.current !== id) {
+      setLoadingBoard(true);
+    }
     setError("");
     try {
       const response = await ProjectService.getProject(id);
       if (requestId !== projectRequestId.current) return null;
       if (id !== selectedProjectIdRef.current) return null;
+      loadedProjectIdRef.current = response.data.id;
       setProject(response.data);
       return response.data;
     } catch (err) {
       if (requestId !== projectRequestId.current) return null;
       if (id !== selectedProjectIdRef.current) return null;
+      loadedProjectIdRef.current = null;
       setProject(null);
       setError(getApiErrorMessage(err, "Unable to load this project"));
       return null;
@@ -138,10 +143,12 @@ export const Home = () => {
     }
   }, []);
 
-  const loadTasks = React.useCallback(async (id: number) => {
+  const loadTasks = React.useCallback(async (id: number, showLoading = false) => {
     if (id !== selectedListIdRef.current) return;
     const requestId = ++taskRequestId.current;
-    setLoadingTasks(true);
+    if (showLoading) {
+      setLoadingTasks(true);
+    }
     try {
       const response = await TaskService.getTasksByTasklistId(id);
       if (requestId !== taskRequestId.current) return;
@@ -164,7 +171,9 @@ export const Home = () => {
   }, [loadProjects]);
 
   React.useEffect(() => {
+    selectedProjectIdRef.current = selectedProjectId;
     if (!selectedProjectId) {
+      loadedProjectIdRef.current = null;
       setProject(null);
       setTasks([]);
       return;
@@ -183,6 +192,7 @@ export const Home = () => {
   }, [navigate, project, routeListId, selectedProjectId]);
 
   React.useEffect(() => {
+    selectedListIdRef.current = selectedListId;
     if (!selectedListId) {
       setTasks([]);
       setLoadingTasks(false);
@@ -190,7 +200,7 @@ export const Home = () => {
     }
     setTasks([]);
     setLoadingTasks(true);
-    loadTasks(selectedListId);
+    loadTasks(selectedListId, true);
   }, [selectedListId, loadTasks]);
 
   const visibleTasks = React.useMemo(() => {
@@ -225,7 +235,7 @@ export const Home = () => {
   }, [tasks, filter, search, sortKey]);
 
   const refreshBoard = async () => {
-    const nextProjects = await loadProjects();
+    const nextProjects = await loadProjects(true);
     if (selectedProjectId) {
       await loadProject(selectedProjectId);
     } else if (nextProjects[0]) {
@@ -256,7 +266,7 @@ export const Home = () => {
     try {
       const response = await ProjectService.createProject(projectName.trim());
       setProjectName("");
-      await loadProjects();
+      await loadProjects(true);
       navigate(`/project/${response.data.id}`);
       toast.success("Project created");
     } catch (err) {
@@ -278,7 +288,7 @@ export const Home = () => {
       const created = await TasklistService.createTasklist(selectedProjectId, listName.trim());
       setListName("");
       await loadProject(selectedProjectId);
-      await loadProjects();
+      await loadProjects(true);
       navigate(`/project/${selectedProjectId}/list/${created.id}`);
       toast.success("List created");
     } catch (err) {
@@ -401,7 +411,7 @@ export const Home = () => {
       <Box
         sx={{
           display: "grid",
-          gridTemplateColumns: { xs: "1fr", md: "280px 1fr" },
+          gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "280px minmax(0, 1fr)" },
           minHeight: "calc(100vh - 72px)",
         }}
       >
@@ -413,6 +423,7 @@ export const Home = () => {
             borderColor: "divider",
             p: 2,
             bgcolor: "background.paper",
+            minWidth: 0,
           }}
         >
           <Typography variant="h6" sx={{ mb: 1 }}>
@@ -481,7 +492,7 @@ export const Home = () => {
                         onConfirm: async () => {
                           await ProjectService.removeProjectById(current.id);
                           toast.success("Project deleted");
-                          const remaining = await loadProjects();
+                          const remaining = await loadProjects(true);
                           if (current.id === selectedProjectId) {
                             navigate(remaining[0] ? `/project/${remaining[0].id}` : "/");
                           }
@@ -567,7 +578,7 @@ export const Home = () => {
                             onConfirm: async () => {
                               await ProjectService.removeProjectById(item.id);
                               toast.success("Project deleted");
-                              const remaining = await loadProjects();
+                              const remaining = await loadProjects(true);
                               if (item.id === selectedProjectId) {
                                 navigate(remaining[0] ? `/project/${remaining[0].id}` : "/");
                               }
@@ -585,7 +596,7 @@ export const Home = () => {
           )}
         </Box>
 
-        <Box sx={{ p: { xs: 2, md: 3 } }}>
+        <Box sx={{ p: { xs: 2, md: 3 }, minWidth: 0 }}>
           {error ? (
             <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError("")}>
               {error}
@@ -601,9 +612,8 @@ export const Home = () => {
             sx={{ display: { xs: "block", sm: "none" }, mb: 2 }}
           />
 
-          {loadingProjects ||
+          {(loadingProjects && projects.length === 0) ||
           (Boolean(selectedProjectId) &&
-            !error &&
             (loadingBoard || project?.id !== selectedProjectId)) ? (
             <CircularProgress aria-label="Loading project" />
           ) : !selectedProjectId ? (
@@ -645,16 +655,35 @@ export const Home = () => {
                 />
               ) : (
                 <>
-                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                  <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ width: "100%", minWidth: 0 }}>
                     {project.task_lists.map((list: ITasklistDetails) => (
-                      <Stack key={list.id} direction="row" spacing={0.5} alignItems="center">
+                      <Stack
+                        key={list.id}
+                        direction="row"
+                        spacing={0.5}
+                        alignItems="center"
+                        sx={{
+                          maxWidth: "100%",
+                          minWidth: 0,
+                          width: { xs: "100%", sm: "auto" },
+                        }}
+                      >
                         <Chip
                           label={list.name}
                           color={list.id === selectedListId ? "primary" : "default"}
                           onClick={() => navigate(`/project/${project.id}/list/${list.id}`)}
+                          sx={{
+                            maxWidth: { xs: "calc(100% - 52px)", sm: "none" },
+                            minWidth: 0,
+                            "& .MuiChip-label": {
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            },
+                          }}
                         />
                         <IconButton
                           aria-label={`Delete ${list.name}`}
+                          sx={{ flexShrink: 0 }}
                           onClick={() =>
                             openConfirm({
                               title: "Delete list?",
