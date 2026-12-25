@@ -29,24 +29,6 @@ export const TasklistsView: React.FC<{}> = ({}) => {
     );
   }
 
-  const CreateTasklistsContainer = styled.div`
-    padding-top: 2rem;
-    display: flex;
-    flex-wrap: wrap;
-    flex-direction: row;
-    align-items: flex-start;
-    justify-content: space-evenly;
-  `;
-
-  let Container = styled.div`
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(300px, 3fr));
-    gap: 10px;
-    margin-left: 10px;
-    margin-right: 10px;
-    overflow: auto;
-  `;
-
   return (
     <div>
       <CreateTasklistsContainer>
@@ -79,3 +61,22 @@ export const TasklistsView: React.FC<{}> = ({}) => {
     </div>
   );
 };
+
+const CreateTasklistsContainer = styled.div`
+  padding-top: 2rem;
+  display: flex;
+  flex-wrap: wrap;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: space-evenly;
+`;
+
+const Container = styled.div`
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 3fr));
+  gap: 10px;
+  margin-left: 10px;
+  margin-right: 10px;
+  overflow: auto;
+`;
+
