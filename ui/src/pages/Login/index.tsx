@@ -1,12 +1,9 @@
-import { css } from "@emotion/css";
-
 import "@reach/dialog/styles.css";
 import React from "react";
 import { Dialog } from "@reach/dialog";
 import { Logo } from "../../components/logo";
 import { Spinner, FormGroup } from "../../components/lib";
 import { TextField } from "@mui/material";
-import { display } from "@mui/system";
 import { useTheme } from "@mui/material/styles";
 import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
@@ -25,22 +22,29 @@ interface LoginFormProps {
     lastName?: string;
     email: string;
     password: string;
-  }) => void;
+  }) => void | Promise<unknown>;
   buttonText: string;
+  passwordAutoComplete: "current-password" | "new-password";
 }
-const LoginForm = ({ onSubmit, buttonText }: LoginFormProps) => {
+const LoginForm = ({
+  onSubmit,
+  buttonText,
+  passwordAutoComplete,
+}: LoginFormProps) => {
   const [isLoading, setIsLoading] = React.useState(false);
-  const [open, setOpen] = React.useState(false);
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
 
-  function handleSubmit(event: any): void {
-    setIsLoading(true);
+  async function handleSubmit(
+    event: React.FormEvent<HTMLFormElement>
+  ): Promise<void> {
     event.preventDefault();
-    const [email, password] = event.target.elements;
-    onSubmit({
-      email: email.value,
-      password: password.value,
-    });
-    setIsLoading(false);
+    setIsLoading(true);
+    try {
+      await onSubmit({ email, password });
+    } finally {
+      setIsLoading(false);
+    }
   }
   return (
     <form onSubmit={handleSubmit}>
@@ -49,21 +53,36 @@ const LoginForm = ({ onSubmit, buttonText }: LoginFormProps) => {
           variant="outlined"
           margin="normal"
           fullWidth
+          required
           label={"Email"}
           id="email"
-          type="text"
+          name="email"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
         />
 
         <TextField
           variant="outlined"
           margin="normal"
           fullWidth
+          required
           label={"Password"}
           id="password"
+          name="password"
           type="password"
+          autoComplete={passwordAutoComplete}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
         />
       </FormGroup>
-      <Button variant="contained" type="submit" sx={{ mt: 2 }}>
+      <Button
+        variant="contained"
+        type="submit"
+        disabled={isLoading}
+        sx={{ mt: 2 }}
+      >
         {buttonText}
       </Button>
 
@@ -81,10 +100,49 @@ interface LoginPropsInterface {
   ) => Promise<AxiosResponse<IUserSession>>;
 }
 
+type ToastId = ReturnType<typeof toast.loading>;
+
+const DEFAULT_ERROR_MESSAGE = "Something went wrong";
+
+// Handles the API's `{ error }` and express-validator `{ errors: [{ msg }] }`
+// payloads, and errors without a response (network, CORS).
+const getErrorMessage = (err: unknown): string => {
+  const { message, response } = (err ?? {}) as {
+    message?: unknown;
+    response?: { data?: { error?: unknown; errors?: unknown } };
+  };
+  const { error, errors } = response?.data ?? {};
+
+  if (typeof error === "string" && error) {
+    return error;
+  }
+  if (Array.isArray(errors)) {
+    const messages = errors
+      .map((item) => item?.msg)
+      .filter((msg): msg is string => typeof msg === "string" && msg !== "");
+    if (messages.length > 0) {
+      return messages.join(", ");
+    }
+  }
+  if (typeof message === "string" && message) {
+    return message;
+  }
+  return DEFAULT_ERROR_MESSAGE;
+};
+
+const showErrorToast = (toastId: ToastId, err: unknown) => {
+  toast.update(toastId, {
+    render: getErrorMessage(err),
+    type: "error",
+    isLoading: false,
+    autoClose: 5000,
+    closeButton: true,
+  });
+};
+
 export const Login = ({ login, register }: LoginPropsInterface) => {
   const theme = useTheme();
   const [openModal, setOpenModal] = React.useState("none");
-  const [error, setError] = React.useState("");
 
   // @reach/dialog ships a fixed white background — inline style wins the
   // cascade, so theme the dialog surface here for dark mode support.
@@ -95,65 +153,45 @@ export const Login = ({ login, register }: LoginPropsInterface) => {
     color: theme.palette.text.primary,
   };
 
-  const handleLogin = (formData: UserCredentialsFormDataType) => {
-    console.log("login", formData);
+  const handleLogin = async (formData: UserCredentialsFormDataType) => {
     const loginToastId = toast.loading("Please wait...", {
       closeButton: true,
     });
 
-    login(formData)
-      .then((response) => {
-        toast.update(loginToastId, {
-          render: `Hello ${response.data.user.email}`,
-          type: "success",
-          isLoading: false,
-          closeButton: true,
-          autoClose: 3000,
-          icon: "🟢",
-        });
-      })
-      .catch((err) => {
-        toast.update(loginToastId, {
-          render: "Something went wrong",
-          type: "error",
-          isLoading: false,
-          autoClose: 3000,
-        });
-        if (err.response.status === 401) {
-          toast.warn(JSON.stringify(err.response.data));
-        }
+    try {
+      const response = await login(formData);
+      toast.update(loginToastId, {
+        render: `Hello ${response.data.user.email}`,
+        type: "success",
+        isLoading: false,
+        closeButton: true,
+        autoClose: 3000,
+        icon: "🟢",
       });
+    } catch (err) {
+      showErrorToast(loginToastId, err);
+    }
   };
 
-  const handleRegister = (formData: UserCredentialsFormDataType) => {
+  const handleRegister = async (formData: UserCredentialsFormDataType) => {
     const registerToastId = toast.loading("Please wait...", {
       closeButton: true,
     });
 
-    register(formData)
-      .then((response) => {
-        toast.update(registerToastId, {
-          render: `Hello ${response.data.user.email}`,
-          type: "success",
-          autoClose: 3000,
-          isLoading: false,
-          closeButton: true,
-          icon: "🟢",
-        });
-        return login(formData);
-      })
-      .catch((err) => {
-        if (err.response.status === 409) {
-          toast.update(registerToastId, {
-            render: err.response.data.error,
-            type: "error",
-            autoClose: 3000,
-            isLoading: false,
-            closeButton: true,
-            icon: "🔴",
-          });
-        }
+    try {
+      const response = await register(formData);
+      toast.update(registerToastId, {
+        render: `Hello ${response.data.user.email}`,
+        type: "success",
+        autoClose: 3000,
+        isLoading: false,
+        closeButton: true,
+        icon: "🟢",
       });
+      await login(formData);
+    } catch (err) {
+      showErrorToast(registerToastId, err);
+    }
   };
 
   return (
@@ -202,7 +240,11 @@ export const Login = ({ login, register }: LoginPropsInterface) => {
           >
             <CloseIcon />
           </IconButton>
-          <LoginForm onSubmit={handleLogin} buttonText="Login" />
+          <LoginForm
+            onSubmit={handleLogin}
+            buttonText="Login"
+            passwordAutoComplete="current-password"
+          />
         </Dialog>
       )}
       {openModal === "register" && (
@@ -222,7 +264,11 @@ export const Login = ({ login, register }: LoginPropsInterface) => {
             >
               <CloseIcon />
             </IconButton>
-            <LoginForm onSubmit={handleRegister} buttonText="register" />
+            <LoginForm
+              onSubmit={handleRegister}
+              buttonText="register"
+              passwordAutoComplete="new-password"
+            />
           </div>
         </Dialog>
       )}

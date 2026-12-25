@@ -4,6 +4,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Navigate } from "react-router-dom";
 
 import { NAVIGATION_ROUTES } from "../constants/navigation";
+import { getRouterBasename } from "./basename";
 
 import { TasklistsView } from "../pages/Home/TasklistsView";
 import { TasksView } from "../pages/Home/TasksView";
@@ -16,7 +17,7 @@ interface ProtectedRouterProps {
 }
 const ProtectedRouter = ({ user, logout }: ProtectedRouterProps) => {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={getRouterBasename()}>
       <Header />
 
       <Routes>
@@ -33,6 +34,10 @@ const ProtectedRouter = ({ user, logout }: ProtectedRouterProps) => {
 
         <Route path="/tasklist/:tasklistId" element={<TasksView />} />
         <Route path="/tasklist/:tasklistId/task/:id" element={<TasksView />} />
+        <Route
+          path="*"
+          element={<Navigate to={NAVIGATION_ROUTES.HOME} replace />}
+        />
       </Routes>
     </BrowserRouter>
   );

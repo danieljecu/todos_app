@@ -44,8 +44,8 @@ const NewResponsiveHeader = () => {
           <Typography
             variant="h6"
             noWrap
-            component="a"
-            href={NAVIGATION_ROUTES.HOME}
+            component={Link}
+            to={NAVIGATION_ROUTES.HOME}
             sx={{
               mr: 2,
               display: { xs: "none", md: "flex" },
