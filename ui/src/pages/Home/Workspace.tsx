@@ -34,6 +34,7 @@ import { ProjectService, TasklistService, TaskService } from "services";
 import { IProjectDetails, ITaskDetails, ITasklistDetails } from "interfaces";
 import { STATUSES, TaskStatusEnum } from "constants/taskStatuses";
 import { getApiErrorMessage } from "utils/api-client";
+import { formatDueDate, toDateInput } from "utils/dates";
 
 type Filter = "all" | "active" | "completed";
 type SortKey = "due" | "created" | "title";
@@ -44,22 +45,6 @@ type ConfirmState = {
   confirmLabel: string;
   onConfirm: () => Promise<void>;
 } | null;
-
-function formatDueDate(value?: string | null) {
-  if (!value) return "No due date";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "No due date";
-  return date.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-function toDateInput(value?: string | null) {
-  if (!value) return "";
-  return value.slice(0, 10);
-}
 
 export const Home = () => {
   const theme = useTheme();
@@ -87,8 +72,12 @@ export const Home = () => {
   const [editingListId, setEditingListId] = React.useState<number | null>(null);
   const [editingListName, setEditingListName] = React.useState("");
   const [editingTask, setEditingTask] = React.useState<ITaskDetails | null>(null);
+  const [editTaskError, setEditTaskError] = React.useState("");
   const [confirm, setConfirm] = React.useState<ConfirmState>(null);
+  const [confirmError, setConfirmError] = React.useState("");
   const [busy, setBusy] = React.useState(false);
+  const projectRequestId = React.useRef(0);
+  const taskRequestId = React.useRef(0);
 
   const selectedProjectId = projectId ? Number(projectId) : projects[0]?.id;
   const selectedListId = listId
@@ -111,26 +100,34 @@ export const Home = () => {
   }, []);
 
   const loadProject = React.useCallback(async (id: number) => {
+    const requestId = ++projectRequestId.current;
     setLoadingBoard(true);
     setError("");
     try {
       const response = await ProjectService.getProject(id);
+      if (requestId !== projectRequestId.current) return null;
       setProject(response.data);
       return response.data;
     } catch (err) {
+      if (requestId !== projectRequestId.current) return null;
       setProject(null);
       setError(getApiErrorMessage(err, "Unable to load this project"));
       return null;
     } finally {
-      setLoadingBoard(false);
+      if (requestId === projectRequestId.current) {
+        setLoadingBoard(false);
+      }
     }
   }, []);
 
   const loadTasks = React.useCallback(async (id: number) => {
+    const requestId = ++taskRequestId.current;
     try {
       const response = await TaskService.getTasksByTasklistId(id);
+      if (requestId !== taskRequestId.current) return;
       setTasks(response.data);
     } catch (err) {
+      if (requestId !== taskRequestId.current) return;
       setTasks([]);
       setError(getApiErrorMessage(err, "Unable to load tasks"));
     }
@@ -154,6 +151,7 @@ export const Home = () => {
       setTasks([]);
       return;
     }
+    setTasks([]);
     loadTasks(selectedListId);
   }, [selectedListId, loadTasks]);
 
@@ -263,13 +261,45 @@ export const Home = () => {
   const runConfirm = async () => {
     if (!confirm) return;
     setBusy(true);
+    setConfirmError("");
     try {
       await confirm.onConfirm();
       setConfirm(null);
     } catch (err) {
-      setError(getApiErrorMessage(err, "Unable to complete that action"));
+      setConfirmError(getApiErrorMessage(err, "Unable to complete that action"));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const saveProjectName = async (id: number) => {
+    const name = editingProjectName.trim();
+    if (name.length < 3) {
+      setError("Project name must be at least 3 characters");
+      return;
+    }
+    try {
+      await ProjectService.updateProjectById(id, name);
+      setEditingProjectId(null);
+      await refreshBoard();
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Unable to rename project"));
+    }
+  };
+
+  const saveListName = async () => {
+    if (!project || !selectedListId) return;
+    const name = editingListName.trim();
+    if (!name) {
+      setError("List name is required");
+      return;
+    }
+    try {
+      await TasklistService.updateTasklist(project.id, selectedListId, name);
+      setEditingListId(null);
+      await loadProject(project.id);
+    } catch (err) {
+      setError(getApiErrorMessage(err, "Unable to rename list"));
     }
   };
 
@@ -386,7 +416,9 @@ export const Home = () => {
                           await ProjectService.removeProjectById(current.id);
                           toast.success("Project deleted");
                           const remaining = await loadProjects();
-                          navigate(remaining[0] ? `/project/${remaining[0].id}` : "/");
+                          if (current.id === selectedProjectId) {
+                            navigate(remaining[0] ? `/project/${remaining[0].id}` : "/");
+                          }
                         },
                       });
                     }}
@@ -408,9 +440,7 @@ export const Home = () => {
                   <Button
                     onClick={async () => {
                       if (!selectedProjectId) return;
-                      await ProjectService.updateProjectById(selectedProjectId, editingProjectName.trim());
-                      setEditingProjectId(null);
-                      await refreshBoard();
+                      await saveProjectName(selectedProjectId);
                     }}
                   >
                     Save
@@ -434,18 +464,13 @@ export const Home = () => {
                     <Stack direction="row" spacing={1}>
                       <TextField
                         size="small"
+                        label="Project name"
                         value={editingProjectName}
                         onChange={(event) => setEditingProjectName(event.target.value)}
                         fullWidth
                         autoFocus
                       />
-                      <Button
-                        onClick={async () => {
-                          await ProjectService.updateProjectById(item.id, editingProjectName.trim());
-                          setEditingProjectId(null);
-                          await refreshBoard();
-                        }}
-                      >
+                      <Button onClick={() => saveProjectName(item.id)}>
                         Save
                       </Button>
                     </Stack>
@@ -477,7 +502,9 @@ export const Home = () => {
                               await ProjectService.removeProjectById(item.id);
                               toast.success("Project deleted");
                               const remaining = await loadProjects();
-                              navigate(remaining[0] ? `/project/${remaining[0].id}` : "/");
+                              if (item.id === selectedProjectId) {
+                                navigate(remaining[0] ? `/project/${remaining[0].id}` : "/");
+                              }
                             },
                           })
                         }
@@ -565,7 +592,11 @@ export const Home = () => {
                               await TasklistService.deleteTasklist(project.id, list.id);
                               toast.success("List deleted");
                               await loadProject(project.id);
-                              navigate(`/project/${project.id}`);
+                              if (list.id === selectedListId) {
+                                navigate(`/project/${project.id}`);
+                              } else if (selectedListId) {
+                                navigate(`/project/${project.id}/list/${selectedListId}`);
+                              }
                             },
                           })
                         }
@@ -580,20 +611,11 @@ export const Home = () => {
                           <>
                             <TextField
                               size="small"
+                              label="List name"
                               value={editingListName}
                               onChange={(event) => setEditingListName(event.target.value)}
                             />
-                            <Button
-                              onClick={async () => {
-                                await TasklistService.updateTasklist(
-                                  project.id,
-                                  selectedListId,
-                                  editingListName.trim()
-                                );
-                                setEditingListId(null);
-                                await loadProject(project.id);
-                              }}
-                            >
+                            <Button onClick={saveListName}>
                               Save list
                             </Button>
                           </>
@@ -704,16 +726,20 @@ export const Home = () => {
                                   checked={completed}
                                   inputProps={{ "aria-label": `Mark ${task.title} ${completed ? "incomplete" : "complete"}` }}
                                   onChange={async () => {
-                                    await TaskService.updateTaskById(task.id, {
-                                      title: task.title,
-                                      description: task.description,
-                                      due_date: task.due_date,
-                                      task_list_id: task.task_list_id,
-                                      task_status_id: completed
-                                        ? TaskStatusEnum.NotStarted
-                                        : TaskStatusEnum.Completed,
-                                    });
-                                    await loadTasks(task.task_list_id);
+                                    try {
+                                      await TaskService.updateTaskById(task.id, {
+                                        title: task.title,
+                                        description: task.description,
+                                        due_date: task.due_date,
+                                        task_list_id: task.task_list_id,
+                                        task_status_id: completed
+                                          ? TaskStatusEnum.NotStarted
+                                          : TaskStatusEnum.Completed,
+                                      });
+                                      await loadTasks(task.task_list_id);
+                                    } catch (err) {
+                                      setError(getApiErrorMessage(err, "Unable to update task"));
+                                    }
                                   }}
                                 />
                                 <Box>
@@ -729,7 +755,13 @@ export const Home = () => {
                                   </Stack>
                                 </Box>
                                 <Stack direction="row">
-                                  <IconButton aria-label={`Edit ${task.title}`} onClick={() => setEditingTask(task)}>
+                                  <IconButton
+                                    aria-label={`Edit ${task.title}`}
+                                    onClick={() => {
+                                      setEditTaskError("");
+                                      setEditingTask(task);
+                                    }}
+                                  >
                                     <EditOutlinedIcon />
                                   </IconButton>
                                   <IconButton
@@ -764,11 +796,24 @@ export const Home = () => {
         </Box>
       </Box>
 
-      <Dialog open={Boolean(editingTask)} onClose={() => setEditingTask(null)} fullWidth maxWidth="sm">
+      <Dialog
+        open={Boolean(editingTask)}
+        onClose={() => {
+          setEditingTask(null);
+          setEditTaskError("");
+        }}
+        fullWidth
+        maxWidth="sm"
+      >
         <DialogTitle>Edit task</DialogTitle>
         <DialogContent>
           {editingTask ? (
             <Stack spacing={2} sx={{ mt: 1 }}>
+              {editTaskError ? (
+                <Alert severity="error" role="alert">
+                  {editTaskError}
+                </Alert>
+              ) : null}
               <TextField
                 label="Title"
                 value={editingTask.title}
@@ -812,21 +857,37 @@ export const Home = () => {
           ) : null}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setEditingTask(null)}>Cancel</Button>
+          <Button
+            onClick={() => {
+              setEditingTask(null);
+              setEditTaskError("");
+            }}
+          >
+            Cancel
+          </Button>
           <Button
             variant="contained"
             onClick={async () => {
               if (!editingTask) return;
-              await TaskService.updateTaskById(editingTask.id, {
-                title: editingTask.title,
-                description: editingTask.description,
-                due_date: editingTask.due_date,
-                task_list_id: editingTask.task_list_id,
-                task_status_id: editingTask.task_status_id,
-              });
-              await loadTasks(editingTask.task_list_id);
-              setEditingTask(null);
-              toast.success("Task updated");
+              if (!editingTask.title.trim()) {
+                setEditTaskError("Task title is required");
+                return;
+              }
+              try {
+                await TaskService.updateTaskById(editingTask.id, {
+                  title: editingTask.title.trim(),
+                  description: editingTask.description,
+                  due_date: editingTask.due_date,
+                  task_list_id: editingTask.task_list_id,
+                  task_status_id: editingTask.task_status_id,
+                });
+                await loadTasks(editingTask.task_list_id);
+                setEditingTask(null);
+                setEditTaskError("");
+                toast.success("Task updated");
+              } catch (err) {
+                setEditTaskError(getApiErrorMessage(err, "Unable to update task"));
+              }
             }}
           >
             Save task
@@ -834,13 +895,31 @@ export const Home = () => {
         </DialogActions>
       </Dialog>
 
-      <Dialog open={Boolean(confirm)} onClose={() => setConfirm(null)}>
+      <Dialog
+        open={Boolean(confirm)}
+        onClose={() => {
+          setConfirm(null);
+          setConfirmError("");
+        }}
+      >
         <DialogTitle>{confirm?.title}</DialogTitle>
         <DialogContent>
           <Typography>{confirm?.body}</Typography>
+          {confirmError ? (
+            <Alert severity="error" sx={{ mt: 2 }} role="alert">
+              {confirmError}
+            </Alert>
+          ) : null}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setConfirm(null)}>Cancel</Button>
+          <Button
+            onClick={() => {
+              setConfirm(null);
+              setConfirmError("");
+            }}
+          >
+            Cancel
+          </Button>
           <Button color="error" variant="contained" onClick={runConfirm} disabled={busy}>
             {confirm?.confirmLabel}
           </Button>

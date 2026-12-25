@@ -59,6 +59,12 @@ const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => 
     setInitializing(false);
   }, []);
 
+  useEffect(() => {
+    const handleExpiredSession = () => setUser(null);
+    window.addEventListener("auth:session-expired", handleExpiredSession);
+    return () => window.removeEventListener("auth:session-expired", handleExpiredSession);
+  }, []);
+
   const handleLogin = async (formData: UserCredentialsFormDataType) => {
     const response = persistSession(await AuthService.login(formData));
     setUser(response.data.user);

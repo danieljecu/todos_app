@@ -6,6 +6,12 @@ async function getUserByEmail(email: string) {
   });
 }
 
+async function getUserByUsername(username: string) {
+  return prisma.users.findFirst({
+    where: { username },
+  });
+}
+
 async function getUserById(id: number) {
   return prisma.users.findUnique({
     where: { id },
@@ -43,4 +49,4 @@ async function createNewUser({
   });
 }
 
-export { getUserById, getUserByEmail, createNewUser };
+export { getUserById, getUserByEmail, getUserByUsername, createNewUser };

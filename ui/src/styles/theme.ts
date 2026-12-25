@@ -46,6 +46,12 @@ const Theme = createTheme({
         root: { minWidth: 44, minHeight: 44 },
       },
     },
+    MuiChip: {
+      styleOverrides: {
+        root: { minHeight: 44 },
+        deleteIcon: { width: 22, height: 22 },
+      },
+    },
   },
 });
 

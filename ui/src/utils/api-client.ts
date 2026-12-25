@@ -31,6 +31,7 @@ client.interceptors.response.use(
           return client(originalConfig);
         } catch (refreshError) {
           TokenService.handleLogout();
+          window.dispatchEvent(new Event("auth:session-expired"));
           return Promise.reject(refreshError);
         }
       }

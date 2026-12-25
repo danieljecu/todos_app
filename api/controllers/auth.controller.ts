@@ -69,15 +69,23 @@ async function login(req: Request, res: Response) {
 async function createUser(req: Request, res: Response) {
   try {
     const { username, email, password, first_name, last_name } = req.body;
-    const hashPassword = await bcrypt.hash(password, 10);
+    const hashPassword = await bcrypt.hash(String(password).trim(), 10);
     const existing = await UserService.getUserByEmail(email);
 
     if (existing) {
       return res.status(409).json({ error: "An account with that email already exists" });
     }
 
+    const requestedUsername = String(username || email.split("@")[0] || "user").trim() || "user";
+    let uniqueUsername = requestedUsername;
+    let suffix = 1;
+    while (await UserService.getUserByUsername(uniqueUsername)) {
+      uniqueUsername = `${requestedUsername}${suffix}`;
+      suffix += 1;
+    }
+
     const newUser = await UserService.createNewUser({
-      username: username || email.split("@")[0],
+      username: uniqueUsername,
       email,
       hashPassword,
       first_name,

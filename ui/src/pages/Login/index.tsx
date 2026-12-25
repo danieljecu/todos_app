@@ -35,13 +35,14 @@ export const Login = () => {
     else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       nextErrors.email = "Enter a valid email address";
     }
-    if (!password) nextErrors.password = "Password is required";
-    else if (mode === "register" && password.length < 8) {
+    const trimmedPassword = password.trim();
+    if (!trimmedPassword) nextErrors.password = "Password is required";
+    else if (mode === "register" && trimmedPassword.length < 8) {
       nextErrors.password = "Password must be at least 8 characters";
-    } else if (mode === "login" && password.length < 3) {
+    } else if (mode === "login" && trimmedPassword.length < 3) {
       nextErrors.password = "Password must be at least 3 characters";
     }
-    if (mode === "register" && confirmPassword !== password) {
+    if (mode === "register" && confirmPassword.trim() !== trimmedPassword) {
       nextErrors.confirmPassword = "Passwords do not match";
     }
     setFieldErrors(nextErrors);
@@ -56,9 +57,9 @@ export const Login = () => {
     setSubmitting(true);
     try {
       if (mode === "login") {
-        await login({ email: email.trim(), password });
+        await login({ email: email.trim(), password: password.trim() });
       } else {
-        await register({ email: email.trim(), password });
+        await register({ email: email.trim(), password: password.trim() });
       }
     } catch (err) {
       setError(

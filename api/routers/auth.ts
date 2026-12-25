@@ -22,9 +22,9 @@ AuthRouter.post(
   [
     check("email").isEmail().withMessage("Enter a valid email address"),
     check("password")
+      .trim()
       .isLength({ min: 8 })
-      .withMessage("Password must be at least 8 characters long")
-      .trim(),
+      .withMessage("Password must be at least 8 characters long"),
   ],
   generalValidate,
   createUser
@@ -35,9 +35,9 @@ AuthRouter.post(
   [
     check("email").isEmail().withMessage("Enter a valid email address"),
     check("password")
+      .trim()
       .isLength({ min: 3 })
-      .withMessage("Password must be at least 3 characters long")
-      .trim(),
+      .withMessage("Password must be at least 3 characters long"),
   ],
   generalValidate,
   login
